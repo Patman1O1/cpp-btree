@@ -5,6 +5,6 @@
 // Local Includes
 #include <collections/btree.hpp>
 
-namespace cpp_btree_testing {
+namespace collections::btree_testing {
 
-} // namespace cpp_btree_testing
+} // namespace collections::btree_testing
