@@ -225,19 +225,19 @@ namespace collections {
         }
  
         constexpr void transplant_node(
-            struct node* const position,
-            struct node* const replacement
+            struct node* const pos,
+            struct node* const node
         ) noexcept {
-            if (position->is_root()) {
-                this->root = replacement;
-            } else if (position == position->parent->left) {
-                position->parent->left = replacement;
+            if (pos->is_root()) {
+                this->root = node;
+            } else if (pos == pos->parent->left) {
+                pos->parent->left = node;
             } else {
-                position->parent->right = replacement;
+                pos->parent->right = node;
             }
 
-            if (replacement != nullptr) {
-                position->parent = replacement->parent;
+            if (node != nullptr) {
+                pos->parent = node->parent;
             }
         }
 
