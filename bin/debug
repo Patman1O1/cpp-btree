@@ -5,4 +5,4 @@ set -euo pipefail
 PROJECT_ROOT="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )/.."
 
 conan build "$PROJECT_ROOT" -s build_type=Debug -o "&:build_tests=True"
-gdb "$PROJECT_ROOT/build/Release/btree_test"
+gdb "$PROJECT_ROOT/build/Release/bin/btree_test"
