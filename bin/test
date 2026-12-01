@@ -1,0 +1,8 @@
+#!/bin/bash
+
+set -euo pipefail
+
+PROJECT_ROOT="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )/.."
+
+conan build "$PROJECT_ROOT" -s build_type=Release -o "&:build_tests=True"
+"$PROJECT_ROOT/build/Release/btree_test"
