@@ -41,7 +41,7 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
-find_package(cpp_btree REQUIRED)
+find_package(btree REQUIRED)
 include(GNUInstallDirs)
 
 # ── Subdirectories ───────────────────────────────────────────────────────────
