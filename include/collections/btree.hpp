@@ -349,7 +349,7 @@ namespace collections {
             constexpr iterator() noexcept : node(nullptr) {}
 
             // TODO: Need to test
-            explicit constexpr iterator(const btree& tree) : node(tree.root) {}
+            explicit constexpr iterator(const btree& tree) : node(tree.min) {}
 
             // TODO: Need to test
             constexpr iterator(const iterator&) = default;
@@ -470,7 +470,7 @@ namespace collections {
             // TODO: Need to test
             explicit constexpr const_iterator(
                 const btree& tree
-            ) : node(tree.root) {}
+            ) : node(tree.min) {}
 
             constexpr const_iterator(const const_iterator&) = default;
 
@@ -681,13 +681,19 @@ namespace collections {
         // TODO: Need to test
         constexpr btree()
             : root(nullptr),
+              min(nullptr),
+              max(nullptr),
               sz(0),
               alloc(allocator_type()) {}
 
         // TODO: Need to test
         explicit constexpr btree(
             const allocator_type& alloc
-        ) : root(nullptr), sz(0), alloc(alloc) {}
+        ) : root(nullptr),
+            min(nullptr),
+            max(nullptr),
+            sz(0),
+            alloc(alloc) {}
 
         // TODO: Need to implement
         explicit constexpr btree(
