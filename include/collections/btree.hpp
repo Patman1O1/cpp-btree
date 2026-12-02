@@ -163,9 +163,29 @@ namespace collections {
             }
 
             [[nodiscard]]
-            constexpr auto inorder_predecessor() const noexcept -> struct node* {
+            constexpr auto inorder_predecessor()
+                const noexcept -> struct node* {
                 // Case 1: The node has a left subtree.
-                // Find the rightmost node.
+                // Find the rightmost node in the left subtree and return it.
+                if (this->has_left()) {
+                    struct node* node = this->left;
+                    while (node->has_right()) {
+                        node = node->right;
+                    }
+                    return node;
+                }
+
+                // Case 2: The node does not have a left subtree.
+                // Climb up the tree until either a right node or the root node
+                // is encountered (whichever comes first).
+                const struct node* node = this;
+                struct node* parent = this->parent;
+                while (parent != nullptr && node == parent->left) {
+                    node = parent;
+                    parent = parent->parent;
+                }
+
+                return parent;
 
             }
         };
