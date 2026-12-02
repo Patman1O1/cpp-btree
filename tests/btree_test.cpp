@@ -45,6 +45,17 @@ namespace collections::btree_testing {
     // ── iterator Tests ──────────────────────────────────────────────────────
     namespace iterator {
         // ── Constructor Tests ───────────────────────────────────────────────
+        TEST_F(iterator_test, constructors__default) {
+            static_assert(
+                std::is_default_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(collections::btree<int>().empty());
+
+            static_assert(collections::btree<int>().size() == 0);
+
+            SUCCEED();
+        }
 
         // ── Destructor Tests ────────────────────────────────────────────────
 
