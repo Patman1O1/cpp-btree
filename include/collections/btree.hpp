@@ -399,6 +399,11 @@ namespace collections {
                    ? std::optional<reference>(this->node->value)
                    : std::nullopt;
             }
+
+            [[nodiscard]]
+            constexpr auto has_value() const noexcept -> bool {
+                return this->node != nullptr;
+            }
         };
 
         // ── const_iterator ──────────────────────────────────────────────────
