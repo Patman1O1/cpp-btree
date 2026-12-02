@@ -186,7 +186,6 @@ namespace collections {
                 }
 
                 return parent;
-
             }
         };
 
