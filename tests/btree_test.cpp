@@ -75,6 +75,8 @@ namespace collections::btree_testing {
 
         // ── Operator Tests ──────────────────────────────────────────────────
 
+        // ── Method Tests ────────────────────────────────────────────────────
+
     } // namespace iterator
 
     // ── const_iterator Tests ────────────────────────────────────────────────
@@ -110,6 +112,7 @@ namespace collections::btree_testing {
 
         // ── Operator Tests ──────────────────────────────────────────────────
 
+        // ── Method Tests ────────────────────────────────────────────────────
     } // namespace const_iterator
 
     // ── node_type Tests ─────────────────────────────────────────────────────
