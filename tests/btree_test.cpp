@@ -59,7 +59,7 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
-        TEST_F(iterator_test, constructor__copy) {
+        TEST_F(iterator_test, constructors__copy) {
             static_assert(
                 std::is_copy_constructible_v<collections::btree<int>>
             );
@@ -67,7 +67,7 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
-        TEST_F(iterator_test, constructor__move) {
+        TEST_F(iterator_test, constructors__move) {
             static_assert(
                 std::is_move_constructible_v<collections::btree<int>>
             );
@@ -94,7 +94,7 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
-        TEST_F(const_iterator_test, constructor__copy) {
+        TEST_F(const_iterator_test, constructors__copy) {
             static_assert(
                 std::is_copy_constructible_v<collections::btree<int>>
             );
@@ -102,7 +102,7 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
-        TEST_F(const_iterator_test, constructor__move) {
+        TEST_F(const_iterator_test, constructors__move) {
             static_assert(
                 std::is_move_constructible_v<collections::btree<int>>
             );
