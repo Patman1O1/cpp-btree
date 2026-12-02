@@ -6,11 +6,13 @@
 
 // ISO C++ Includes
 #include <concepts>
+#include <exception>
 #include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <print>
 #include <ranges>
 #include <stdexcept>
 #include <type_traits>
@@ -104,6 +106,16 @@ namespace collections {
                 struct node&&
             ) noexcept -> struct node& = default;
 
+            [[nodiscard]]
+            constexpr auto operator==(
+                const struct node& other
+            ) const noexcept -> bool {
+                this->value == other.value &&
+                this->parent == other.parent &&
+                this->left == other.left &&
+                this->right == other.right;
+            }
+
             // ── Methods ─────────────────────────────────────────────────────
             [[nodiscard]]
             constexpr auto is_root() const noexcept -> bool {
@@ -148,6 +160,13 @@ namespace collections {
                 }
 
                 return parent;
+            }
+
+            [[nodiscard]]
+            constexpr auto inorder_predecessor() const noexcept -> struct node* {
+                // Case 1: The node has a left subtree.
+                // Find the rightmost node.
+
             }
         };
 
@@ -307,9 +326,7 @@ namespace collections {
             constexpr iterator() noexcept : node(nullptr) {}
 
             // TODO: Need to test
-            explicit constexpr iterator(
-                const btree& tree
-            ) : node(tree.root) {}
+            explicit constexpr iterator(const btree& tree) : node(tree.root) {}
 
             // TODO: Need to test
             constexpr iterator(const iterator&) = default;
@@ -334,10 +351,9 @@ namespace collections {
             ) -> iterator&;
 
             [[nodiscard]]
-            constexpr auto operator==(const iterator&) const -> bool = default;
-
-            [[nodiscard]]
-            constexpr auto operator!=(const iterator&) const -> bool = default;
+            constexpr auto operator==(const iterator& other) const -> bool {
+                this->node == other.node;
+            }
 
             // TODO: Need to test
             [[nodiscard]]
@@ -353,9 +369,7 @@ namespace collections {
 
             // TODO: Need to test
             constexpr auto operator++() noexcept -> iterator& {
-                this->node = this->node->left != nullptr
-                    ? this->node->left
-                    : this->node->parent->right;
+                this->node = this->node->inorder_successor();
                 return *this;
             }
 
@@ -646,7 +660,8 @@ namespace collections {
             const_reference value,
             const allocator_type& alloc = allocator_type()
         ) : sz(count), alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // TODO: Need to implement
@@ -656,7 +671,8 @@ namespace collections {
             InputIt last,
             const allocator_type& alloc = allocator_type()
         ) : sz(std::distance(first, last)), alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
         
         // TODO: Need to implement
@@ -668,7 +684,8 @@ namespace collections {
             R&& rg,
             const allocator_type& alloc = allocator_type()
         ) : alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // TODO: Need to implement
@@ -682,7 +699,8 @@ namespace collections {
             const btree& other,
             const std::type_identity_t<allocator_type>& alloc
         ) : alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // TODO: Need to implement
@@ -690,7 +708,8 @@ namespace collections {
             btree&& other,
             const std::type_identity_t<allocator_type>& alloc
         ) : alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // TODO: Need to implement
@@ -698,7 +717,8 @@ namespace collections {
             std::initializer_list<value_type> values,
             const allocator_type& alloc = allocator_type()
         ) : sz(values.size()), alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // ── Destructor ──────────────────────────────────────────────────────
@@ -707,7 +727,9 @@ namespace collections {
             if (this->root == nullptr) [[unlikely]] {
                 return;
             }
-            throw std::runtime_error("Not implemented");
+            
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
         
         // ── Overloaded Operators ────────────────────────────────────────────
@@ -729,9 +751,11 @@ namespace collections {
         constexpr auto operator<=>(const btree& rhs) const;
 
         // ── Methods ─────────────────────────────────────────────────────────
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto get_allocator() const noexcept -> allocator_type;
+        constexpr auto get_allocator() const noexcept -> allocator_type {
+            return this->alloc;
+        }
 
         // TODO: Need to test
         [[nodiscard]]
@@ -756,7 +780,13 @@ namespace collections {
 
         // TODO: Need to implement
         template<typename... Args>
-        constexpr auto emplace(Args&&... args) -> std::pair<iterator, bool>;
+        constexpr auto emplace(Args&&... args) -> std::pair<iterator, bool> {
+            struct node* node = this->construct_node(
+                std::forward<Args>(args)...
+            );
+            
+            
+        }
        
         // TODO: Need to implement
         template<typename... Args>
@@ -941,7 +971,6 @@ namespace collections {
         // TODO: Need to implement
         [[nodiscard]]
         constexpr auto comp() const -> compare;
-
     };
 
     // ── Deduction Guides ────────────────────────────────────────────────────
