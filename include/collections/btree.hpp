@@ -456,17 +456,17 @@ namespace collections {
             friend class btree;
 
             // ── Fields ──────────────────────────────────────────────────────
-            struct node* pos; 
+            struct node* node;
 
         public:
             // ── Constructors ────────────────────────────────────────────────
             // TODO: Need to test
-            constexpr const_iterator() noexcept : pos(nullptr) {}
+            constexpr const_iterator() noexcept : node(nullptr) {}
 
             // TODO: Need to test
             explicit constexpr const_iterator(
                 const btree& tree
-            ) : pos(tree.root) {}
+            ) : node(tree.root) {}
 
             constexpr const_iterator(const const_iterator&) = default;
 
@@ -494,12 +494,12 @@ namespace collections {
 
             // TODO: Need to test
             constexpr auto operator*() const noexcept -> reference {
-                return this->pos->value;
+                return this->node->value;
             }
 
             // TODO: Need to test
             constexpr auto operator->() const noexcept -> pointer {
-                return std::addressof(this->pos->value);
+                return std::addressof(this->node->value);
             }
 
             // TODO: Need to implement
@@ -520,6 +520,21 @@ namespace collections {
                 const_iterator tmp = *this;
                 --*this;
                 return tmp;
+            }
+
+            // ── Methods ─────────────────────────────────────────────────────
+            [[nodiscard]]
+            constexpr auto value() const noexcept -> std::optional<
+                std::reference_wrapper<const value_type>
+            > {
+                this->node != nullptr
+                    ? std::optional<const_reference>(*this->node)
+                    : std::nullopt;
+            }
+
+            [[nodiscard]]
+            constexpr auto has_value() const noexcept -> bool {
+                return this->node != nullptr;
             }
         };
 
