@@ -44,13 +44,32 @@ namespace collections::btree_testing {
 
     // ── iterator Tests ──────────────────────────────────────────────────────
     namespace iterator {
+        // ── Constructor Tests ───────────────────────────────────────────────
+
+        // ── Destructor Tests ────────────────────────────────────────────────
+
+        // ── Operator Tests ──────────────────────────────────────────────────
+
     } // namespace iterator
 
     // ── const_iterator Tests ────────────────────────────────────────────────
     namespace const_iterator {
+        // ── Constructor Tests ───────────────────────────────────────────────
+
+        // ── Destructor Tests ────────────────────────────────────────────────
+
+        // ── Operator Tests ──────────────────────────────────────────────────
+
     } // namespace const_iterator
 
     // ── node_type Tests ─────────────────────────────────────────────────────
     namespace node_type {
+        // ── Constructor Tests ───────────────────────────────────────────────
+
+        // ── Destructor Tests ────────────────────────────────────────────────
+
+        // ── Operator Tests ──────────────────────────────────────────────────
+        
+        // ── Method Tests ────────────────────────────────────────────────────
     } // namespace node_type
 } // namespace collections::btree_testing
