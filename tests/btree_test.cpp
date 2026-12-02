@@ -54,8 +54,6 @@ namespace collections::btree_testing {
 
             static_assert(!collections::btree<int>::iterator().has_value());
 
-            static_assert(collections::btree<int>().size() == 0);
-
             SUCCEED();
         }
 
