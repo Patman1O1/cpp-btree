@@ -192,6 +192,10 @@ namespace collections {
         // ── Fields ──────────────────────────────────────────────────────────
         struct node* root;
 
+        struct node* min;
+
+        struct node* max;
+
         std::size_t sz;
 
         [[no_unique_address]]
