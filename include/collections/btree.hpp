@@ -700,7 +700,8 @@ namespace collections {
             const size_type count,
             const allocator_type& alloc = allocator_type()
         ) : sz(count), alloc(alloc) {
-            throw std::runtime_error("Not implemented");
+            std::println(stderr, "Not implemented");
+            std::terminate();
         }
 
         // TODO: Need to implement
