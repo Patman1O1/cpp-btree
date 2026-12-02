@@ -72,6 +72,31 @@ namespace collections::btree_testing {
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
+        TEST_F(iterator_test, destructor) {
+            static_assert(
+                std::is_destructible_v<collections::btree<int>::iterator>
+            );
+
+            static_assert(
+                std::is_destructible_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_destructible_v<
+                    collections::btree<int>::iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_destructible_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            SUCCEED();
+        }
 
         // ── Operator Tests ──────────────────────────────────────────────────
 
