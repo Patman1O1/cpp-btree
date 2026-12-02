@@ -284,19 +284,19 @@ namespace collections {
             struct node* const node
         ) noexcept -> struct node* {
             if (!node->has_left()) {
-                this->transplant_node(node->right);
+                this->transplant_node(node, node->right);
             } else if (!node->has_right()) {
-                this->transplant_node(node->left);
+                this->transplant_node(node, node->left);
             } else {
                 struct node* const successor = node->inorder_successor();
 
                 if (node != successor->parent) {
-                    this->transplant_node(successor->right);
+                    this->transplant_node(successor, successor->right);
                     successor->right = node->right;
                     successor->right->parent = successor;
                 }
 
-                this->transplant_node(successor);
+                this->transplant_node(node, successor);
                 successor->left = node->left;
                 successor->left->parent = successor;
             }
