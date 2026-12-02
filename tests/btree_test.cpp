@@ -47,10 +47,12 @@ namespace collections::btree_testing {
         // ── Constructor Tests ───────────────────────────────────────────────
         TEST_F(iterator_test, constructors__default) {
             static_assert(
-                std::is_default_constructible_v<collections::btree<int>>
+                std::is_default_constructible_v<
+                    collections::btree<int>::iterator
+                >
             );
 
-            static_assert(collections::btree<int>().empty());
+            static_assert(!collections::btree<int>::iterator().has_value());
 
             static_assert(collections::btree<int>().size() == 0);
 
@@ -80,6 +82,31 @@ namespace collections::btree_testing {
     // ── const_iterator Tests ────────────────────────────────────────────────
     namespace const_iterator {
         // ── Constructor Tests ───────────────────────────────────────────────
+        TEST_F(const_iterator_test, constructors__default) {
+            static_assert(
+                std::is_default_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(collections::btree<int>().empty());
+
+            static_assert(collections::btree<int>().size() == 0);
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, constructor__copy) {
+            static_assert(
+                std::is_copy_constructible_v<collections::btree<int>>
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, constructor__move) {
+            static_assert(
+                std::is_move_constructible_v<collections::btree<int>>
+            );
+        }
 
         // ── Destructor Tests ────────────────────────────────────────────────
 
