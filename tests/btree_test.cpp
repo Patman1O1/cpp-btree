@@ -57,6 +57,20 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
+        TEST_F(iterator_test, constructor__copy) {
+            static_assert(
+                std::is_copy_constructible_v<collections::btree<int>>
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, constructor__move) {
+            static_assert(
+                std::is_move_constructible_v<collections::btree<int>>
+            );
+        }
+
         // ── Destructor Tests ────────────────────────────────────────────────
 
         // ── Operator Tests ──────────────────────────────────────────────────
