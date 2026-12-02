@@ -52,6 +52,12 @@ namespace collections::btree_testing {
                 >
             );
 
+            static_assert(
+                !std::is_trivially_default_constructible_v<
+                collections::btree<int>::iterator
+                >
+            );
+
             static_assert(!collections::btree<int>::iterator().has_value());
 
             SUCCEED();
