@@ -110,7 +110,7 @@ namespace collections {
             constexpr auto operator==(
                 const struct node& other
             ) const noexcept -> bool {
-                this->value == other.value &&
+                return this->value == other.value &&
                 this->parent == other.parent &&
                 this->left == other.left &&
                 this->right == other.right;
@@ -352,7 +352,7 @@ namespace collections {
 
             [[nodiscard]]
             constexpr auto operator==(const iterator& other) const -> bool {
-                this->node == other.node;
+                return this->node == other.node;
             }
 
             // TODO: Need to test
