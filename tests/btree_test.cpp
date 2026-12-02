@@ -1,3 +1,8 @@
+// ISO C Includes
+
+// ISO C++ Includes
+#include <type_traits>
+
 // Google Test Includes
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
@@ -18,92 +23,34 @@ namespace collections::btree_testing {
     // ── btree Tests ─────────────────────────────────────────────────────────
     namespace btree {
         // ── Constructor Tests ───────────────────────────────────────────────
-        namespace constructors {
+        TEST_F(btree_test, constructors__default) {
+            static_assert(
+                std::is_default_constructible_v<collections::btree<int>>
+            );
 
-        } // namespace constructors
+            static_assert(collections::btree<int>().size() == 0);
+            static_assert(collections::btree<int>().empty());
+
+            SUCCEED();
+        }
 
         // ── Destructor Tests ────────────────────────────────────────────────
-        namespace destructor {
-
-        } // namespace destructor
-
+       
         // ── Operator Tests ──────────────────────────────────────────────────
-        namespace operators {
-
-        } // namespace operators
-
+        
         // ── Methods Tests ───────────────────────────────────────────────────
-        namespace methods {
 
-        } // namespace methods
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
     namespace iterator {
-        // ── Constructor Tests ───────────────────────────────────────────────
-        namespace constructors {
-
-        } // namespace constructors
-
-        // ── Destructor Tests ────────────────────────────────────────────────
-        namespace destructor {
-
-        } // namespace destructor
-
-        // ── Operator Tests ──────────────────────────────────────────────────
-        namespace operators {
-
-        } // namespace operators
-
-        // ── Methods Tests ───────────────────────────────────────────────────
-        namespace methods {
-
-        } // namespace methods
     } // namespace iterator
 
     // ── const_iterator Tests ────────────────────────────────────────────────
     namespace const_iterator {
-        // ── Constructor Tests ───────────────────────────────────────────────
-        namespace constructors {
-
-        } // namespace constructors
-
-        // ── Destructor Tests ────────────────────────────────────────────────
-        namespace destructor {
-
-        } // namespace destructor
-
-        // ── Operator Tests ──────────────────────────────────────────────────
-        namespace operators {
-
-        } // namespace operators
-
-        // ── Methods Tests ───────────────────────────────────────────────────
-        namespace methods {
-
-        } // namespace methods
     } // namespace const_iterator
 
     // ── node_type Tests ─────────────────────────────────────────────────────
     namespace node_type {
-        // ── Constructor Tests ───────────────────────────────────────────────
-        namespace constructors {
-
-        } // namespace constructors
-
-        // ── Destructor Tests ────────────────────────────────────────────────
-        namespace destructor {
-
-        } // namespace destructor
-
-        // ── Operator Tests ──────────────────────────────────────────────────
-        namespace operators {
-
-        } // namespace operators
-
-        // ── Methods Tests ───────────────────────────────────────────────────
-        namespace methods {
-
-        } // namespace methods
     } // namespace node_type
 } // namespace collections::btree_testing
