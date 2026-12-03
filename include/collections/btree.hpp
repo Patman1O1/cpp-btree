@@ -674,8 +674,6 @@ namespace collections {
 
         private:
             // ── Methods (Private) ───────────────────────────────────────────
-            // Destroys and deallocates the owned node (if any) and leaves
-            // `*this` empty.
             constexpr void reset() noexcept {
                 if (this->ptr != nullptr) {
                     ator_traits::destroy(
@@ -942,13 +940,11 @@ namespace collections {
             try {
                 result = this->insert_node(node);
             } catch (...) {
-                // The comparator threw; the tree is unchanged.
                 this->destroy_node(node);
                 throw;
             }
 
             if (!result.second) {
-                // An equivalent value already exists.
                 this->destroy_node(node);
             }
 
