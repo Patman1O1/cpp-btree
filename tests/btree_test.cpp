@@ -98,7 +98,8 @@ namespace collections::btree_testing {
                     collections::btree<std::string>
                 >
             );
-
+            
+            SUCCEED();
         }
 
         // ── Operator Tests ──────────────────────────────────────────────────
