@@ -19,6 +19,58 @@ namespace collections::btree_testing {
         class iterator_test : public ::testing::Test {};
 
         class const_iterator_test : public ::testing::Test {};
+
+        // ── Test Helpers ────────────────────────────────────────────────────
+        // A comparator with state, so a test can tell which instance a
+        // btree is holding.
+        struct id_compare {
+            int id = 0;
+
+            [[nodiscard]]
+            constexpr auto operator()(
+                const int lhs,
+                const int rhs
+            ) const noexcept -> bool {
+                return lhs < rhs;
+            }
+        };
+
+        // An allocator with state. Unlike `std::allocator`, two of these
+        // only compare equal when their ids match, so a test can tell which
+        // instance a btree is holding.
+        template<typename T>
+        struct id_allocator {
+            using value_type = T;
+
+            int id = 0;
+
+            constexpr id_allocator() noexcept = default;
+
+            explicit constexpr id_allocator(const int id) noexcept : id(id) {}
+
+            // Needed so the btree can rebind this to its node type and back.
+            template<typename U>
+            constexpr id_allocator(
+                const id_allocator<U>& other
+            ) noexcept : id(other.id) {}
+
+            [[nodiscard]]
+            constexpr auto allocate(const std::size_t n) -> T* {
+                return std::allocator<T>().allocate(n);
+            }
+
+            constexpr void deallocate(
+                T* const p,
+                const std::size_t n
+            ) noexcept {
+                std::allocator<T>().deallocate(p, n);
+            }
+
+            [[nodiscard]]
+            constexpr auto operator==(
+                const id_allocator&
+            ) const noexcept -> bool = default;
+        };
     } // namespace
 
     // ── btree Tests ─────────────────────────────────────────────────────────
@@ -231,6 +283,111 @@ namespace collections::btree_testing {
                 collections::btree<int, std::greater<int>>(
                     std::greater<int>()
                 ).empty()
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(btree_test, constructors__alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            static_assert(
+                !std::is_convertible_v<
+                    std::allocator<int>,
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                !std::is_convertible_v<
+                    std::allocator<std::string>,
+                    collections::btree<std::string>
+                >
+            );
+
+            static_assert(
+                collections::btree<int>(std::allocator<int>()).size() == 0
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::allocator<std::string>()
+                ).size() == 0
+            );
+
+            static_assert(
+                collections::btree<int>(std::allocator<int>()).empty()
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::allocator<std::string>()
+                ).empty()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::allocator<int>()
+                ).minimum().has_value()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::allocator<int>()
+                ).maximum().has_value()
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::allocator<int>()
+                ).get_allocator() == std::allocator<int>()
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::allocator<std::string>()
+                ).get_allocator() == std::allocator<std::string>()
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).get_allocator() != id_allocator<int>(8)
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree<int>(
+                            std::allocator<int>()
+                        ).comp()
+                    ),
+                    std::less<int>
+                >
+            );
+
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).comp().id == 0
             );
 
             SUCCEED();
