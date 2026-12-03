@@ -1,6 +1,7 @@
 // ISO C Includes
 
 // ISO C++ Includes
+#include <string>
 #include <type_traits>
 
 // Google Test Includes
@@ -105,6 +106,61 @@ namespace collections::btree_testing {
         }
 
         // ── Operator Tests ──────────────────────────────────────────────────
+        TEST_F(iterator_test, operators__copy_assign) {
+            static_assert(
+                std::is_copy_assignable_v<collections::btree<int>::iterator>
+            );
+
+            static_assert(
+                std::is_copy_assignable_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+
+            static_assert(
+                std::is_trivially_copy_assignable_v<
+                    collections::btree<int>::iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_copy_assignable_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, operators__move_assign) {
+            static_assert(
+                std::is_move_assignable_v<collections::btree<int>::iterator>
+            );
+
+            static_assert(
+                std::is_move_assignable_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+
+            static_assert(
+                std::is_trivially_move_assignable_v<
+                    collections::btree<int>::iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_assignable_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            SUCCEED();
+        } 
+
 
         // ── Method Tests ────────────────────────────────────────────────────
 
