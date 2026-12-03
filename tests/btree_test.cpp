@@ -71,11 +71,169 @@ namespace collections::btree_testing {
             SUCCEED();
         }
 
-        TEST_F(btree_test, constructors__alloc_and_compare) {
-            constexpr auto alloc = std::allocator<int>();
-            constexpr auto tree = collections::btree<int>(std::less<int>(), alloc);
+        TEST_F(btree_test, constructors__compare_and_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    const std::less<int>&
+                >
+            );
 
-            static_assert(alloc == tree.get_allocator());
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    const std::less<std::string>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    const std::less<int>&,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    const std::less<std::string>&,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            static_assert(
+                !std::is_convertible_v<
+                    std::less<int>,
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                !std::is_convertible_v<
+                    std::less<std::string>,
+                    collections::btree<std::string>
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int, std::greater<int>>,
+                    const std::greater<int>&
+                >
+            );
+
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<int>,
+                    const std::greater<int>&
+                >
+            );
+
+            static_assert(
+                collections::btree<int>(std::less<int>()).size() == 0
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>()
+                ).size() == 0
+            );
+
+            static_assert(collections::btree<int>(std::less<int>()).empty());
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>()
+                ).empty()
+            );
+
+            static_assert(
+                collections::btree<int>(std::less<int>()).get_allocator() ==
+                std::allocator<int>()
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>()
+                ).get_allocator() == std::allocator<std::string>()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::less<int>()
+                ).minimum().has_value()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::less<int>()
+                ).maximum().has_value()
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::less<int>(),
+                    std::allocator<int>()
+                ).size() == 0
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>(),
+                    std::allocator<std::string>()
+                ).size() == 0
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::less<int>(),
+                    std::allocator<int>()
+                ).empty()
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>(),
+                    std::allocator<std::string>()
+                ).empty()
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::less<int>(),
+                    std::allocator<int>()
+                ).get_allocator() == std::allocator<int>()
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::less<std::string>(),
+                    std::allocator<std::string>()
+                ).get_allocator() == std::allocator<std::string>()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::less<int>(),
+                    std::allocator<int>()
+                ).minimum().has_value()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::less<int>(),
+                    std::allocator<int>()
+                ).maximum().has_value()
+            );
+
+            static_assert(
+                collections::btree<int, std::greater<int>>(
+                    std::greater<int>()
+                ).empty()
+            );
+
+            SUCCEED();
         }
 
         TEST_F(btree_test, constructors__copy) {
