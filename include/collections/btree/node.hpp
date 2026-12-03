@@ -1,8 +1,6 @@
 #ifndef COLLECTIONS_BTREE_NODE_HPP
 #define COLLECTIONS_BTREE_NODE_HPP
 
-// ISO C Includes
-
 // ISO C++ Includes
 #include <type_traits>
 #include <utility>
