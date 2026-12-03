@@ -791,7 +791,6 @@ namespace collections {
             alloc(alloc),
             cmp(comp) {}
 
-        // TODO: Need to test
         explicit constexpr btree(
             const allocator_type& alloc
         ) : root(nullptr),
