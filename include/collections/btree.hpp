@@ -1146,6 +1146,26 @@ namespace collections {
         // TODO: Need to test
         [[nodiscard]]
         constexpr auto comp() const -> compare_type { return this->cmp; }
+
+        // TODO: Need to test
+        [[nodiscard]]
+        constexpr auto minimum() const noexcept -> std::optional<
+            std::reference_wrapper<value_type>
+        > {
+            return this->min != nullptr
+                ? std::ref(this->min->value)
+                : std::nullopt;
+        }
+
+        // TODO: Need to test
+        [[nodiscard]]
+        constexpr auto maximum() const noexcept -> std::optional<
+            std::reference_wrapper<value_type>
+        > {
+            return this->max != nullptr
+                ? std::ref(this->max->value)
+                : std::nullopt;
+        }
     };
 
     // ── Deduction Guides ────────────────────────────────────────────────────
