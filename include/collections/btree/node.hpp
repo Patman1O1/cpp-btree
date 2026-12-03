@@ -12,10 +12,10 @@ namespace collections {
 
     namespace btree_types {
         // ── Forward Declarations ────────────────────────────────────────────
-        template<typename>
+        template<typename, typename, typename>
         class iterator;
 
-        template<typename>
+        template<typename, typename, typename>
         class const_iterator;
 
         template<typename>
@@ -33,10 +33,10 @@ namespace collections {
             template<typename, typename, typename>
             friend class btree;
 
-            template<typename>
+            template<typename, typename, typename>
             friend class iterator;
             
-            template<typename>
+            template<typename, typename, typename>
             friend class const_iterator;
 
             template<typename>
