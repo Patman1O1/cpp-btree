@@ -115,12 +115,20 @@ namespace collections::btree_testing {
         // ── Constructor Tests ───────────────────────────────────────────────
         TEST_F(const_iterator_test, constructors__default) {
             static_assert(
-                std::is_default_constructible_v<collections::btree<int>>
+                std::is_default_constructible_v<
+                    collections::btree<int>::const_iterator
+                >
             );
 
-            static_assert(collections::btree<int>().empty());
+            static_assert(
+                !std::is_trivially_default_constructible_v<
+                collections::btree<int>::const_iterator
+                >
+            );
 
-            static_assert(collections::btree<int>().size() == 0);
+            static_assert(
+                !collections::btree<int>::const_iterator().has_value()
+            );
 
             SUCCEED();
         }
@@ -132,6 +140,25 @@ namespace collections::btree_testing {
                 >
             );
 
+            static_assert(
+                std::is_copy_constructible_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+
+            static_assert(
+                std::is_trivially_copy_constructible_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_copy_constructible_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
             SUCCEED();
         }
 
@@ -139,6 +166,24 @@ namespace collections::btree_testing {
             static_assert(
                 std::is_move_constructible_v<
                     collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_move_constructible_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_constructible_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_constructible_v<
+                    collections::btree<std::string>::const_iterator
                 >
             );
         }
