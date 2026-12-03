@@ -127,7 +127,9 @@ namespace collections::btree_testing {
 
         TEST_F(const_iterator_test, constructors__copy) {
             static_assert(
-                std::is_copy_constructible_v<collections::btree<int>>
+                std::is_copy_constructible_v<
+                    collections::btree<int>::const_iterator
+                >
             );
 
             SUCCEED();
@@ -135,7 +137,9 @@ namespace collections::btree_testing {
 
         TEST_F(const_iterator_test, constructors__move) {
             static_assert(
-                std::is_move_constructible_v<collections::btree<int>>
+                std::is_move_constructible_v<
+                    collections::btree<int>::const_iterator
+                >
             );
         }
 
