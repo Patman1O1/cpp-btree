@@ -773,7 +773,6 @@ namespace collections {
         };
 
         // ── Constructors ────────────────────────────────────────────────────
-        // TODO: Need to test
         constexpr btree()
             : root(nullptr),
               min(nullptr),
