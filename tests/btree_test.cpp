@@ -82,7 +82,25 @@ namespace collections::btree_testing {
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
-       
+        TEST_F(btree_test, destructor) {
+            static_assert(std::is_destructible_v<collections::btree<int>>);
+
+            static_assert(
+                std::is_destructible_v<collections::btree<std::string>>
+            );
+
+            static_assert(
+                !std::is_trivially_destructible_v<collections::btree<int>>
+            );
+
+            static_assert(
+                !std::is_trivially_destructible_v<
+                    collections::btree<std::string>
+                >
+            );
+
+        }
+
         // ── Operator Tests ──────────────────────────────────────────────────
         
         // ── Methods Tests ───────────────────────────────────────────────────
