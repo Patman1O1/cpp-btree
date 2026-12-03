@@ -6,12 +6,22 @@
 #include <utility>
 
 namespace collections {
-    // ── `class btree` Forward Declaration ───────────────────────────────────
-    template<typename T, typename Compare, typename Allocator>
+    // ── Forward Declarations ────────────────────────────────────────────────
+    template<typename, typename, typename>
     class btree;
-    
+
     namespace btree_types {
-         // ── `struct node` Definition ───────────────────────────────────────
+        // ── Forward Declarations ────────────────────────────────────────────
+        template<typename>
+        class iterator;
+
+        template<typename>
+        class const_iterator;
+
+        template<typename>
+        class node_type;
+
+        // ── `struct node` Definition ────────────────────────────────────────
         template<typename T>
         struct node {
         public:
@@ -22,6 +32,15 @@ namespace collections {
             // ── Friends ─────────────────────────────────────────────────────
             template<typename, typename, typename>
             friend class btree;
+
+            template<typename>
+            friend class iterator;
+            
+            template<typename>
+            friend class const_iterator;
+
+            template<typename>
+            friend class node_type;
 
             // ── Fields ──────────────────────────────────────────────────────
             value_type value;
