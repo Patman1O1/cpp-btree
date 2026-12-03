@@ -9,15 +9,18 @@
 #include <algorithm>
 #include <concepts>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <print>
 #include <ranges>
 #include <stdexcept>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 
@@ -214,10 +217,26 @@ namespace collections {
         [[no_unique_address]]
         compare_type cmp;
 
+        // ── Functions ───────────────────────────────────────────────────────
+        [[nodiscard]]
+        static auto current_error_code() noexcept -> std::error_code {
+            try {
+                throw;
+            } catch (const std::bad_alloc&) {
+                return std::make_error_code(std::errc::not_enough_memory);
+            } catch (const std::system_error& e) {
+                return e.code();
+            } catch (...) {
+                return std::make_error_code(std::errc::invalid_argument);
+            }
+        }
+
         // ── Methods (Private) ───────────────────────────────────────────────
         template<typename... Args>
         [[nodiscard]]
-        constexpr auto construct_node(Args&&... args) -> struct node* {
+        constexpr auto construct_node(
+            Args&&... args
+        ) -> std::expected<struct node*, std::error_code> {
             struct node* node = node_ator_traits::allocate(this->alloc, 1);
             try {
                 node_ator_traits::construct(
@@ -803,8 +822,8 @@ namespace collections {
         // TODO: Need to implement
         template<std::input_iterator InputIt>
         constexpr btree(
-            InputIt first,
-            InputIt last,
+            const InputIt first,
+            const InputIt last,
             const compare_type& comp = compare_type(),
             const allocator_type& alloc = allocator_type()
         ) : btree(comp, alloc) {
