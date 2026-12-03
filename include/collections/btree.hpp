@@ -390,7 +390,7 @@ namespace collections {
             ) noexcept : node(node), tree(tree) {}
 
         public:
-            // ── Constructors ────────────────────────────────────────────────
+            // ── Constructors (Public) ───────────────────────────────────────
             constexpr iterator() noexcept : node(nullptr), tree(nullptr) {}
 
             // TODO: Need to test
