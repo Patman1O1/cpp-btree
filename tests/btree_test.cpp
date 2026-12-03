@@ -272,6 +272,63 @@ namespace collections::btree_testing {
         }
 
         // ── Operator Tests ──────────────────────────────────────────────────
+        TEST_F(const_iterator_test, operators__copy_assign) {
+            static_assert(
+                std::is_copy_assignable_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_copy_assignable_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+
+            static_assert(
+                std::is_trivially_copy_assignable_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_copy_assignable_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__move_assign) {
+            static_assert(
+                std::is_move_assignable_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_move_assignable_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_assignable_v<
+                    collections::btree<int>::const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_assignable_v<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+            SUCCEED();
+        } 
 
         // ── Method Tests ────────────────────────────────────────────────────
     } // namespace const_iterator
