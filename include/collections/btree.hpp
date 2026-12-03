@@ -3,11 +3,14 @@
 
 // ISO C Includes
 #include <cstddef>
+#include <cstdio>
 
 // ISO C++ Includes
+#include <algorithm>
 #include <concepts>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <memory>
