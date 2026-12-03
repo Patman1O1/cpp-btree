@@ -381,7 +381,6 @@ namespace collections {
             // ── Fields ──────────────────────────────────────────────────────
             struct node* node;
 
-            // Needed so that `--end()` can find the maximum element.
             const btree* tree;
 
             // ── Constructors (Private) ──────────────────────────────────────
@@ -392,7 +391,6 @@ namespace collections {
 
         public:
             // ── Constructors ────────────────────────────────────────────────
-            // TODO: Need to test
             constexpr iterator() noexcept : node(nullptr), tree(nullptr) {}
 
             // TODO: Need to test
