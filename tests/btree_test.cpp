@@ -29,12 +29,53 @@ namespace collections::btree_testing {
                 std::is_default_constructible_v<collections::btree<int>>
             );
 
-            static_assert(collections::btree<int>().size() == 0);
-            static_assert(collections::btree<int>().empty());
             static_assert(
-                collections::btree<int>().get_allocator() ==
-                std::allocator<int>()
+                std::is_default_constructible_v<collections::btree<std::string>>
             );
+
+            static_assert(
+                !std::is_trivially_default_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(
+                !std::is_trivially_default_constructible_v<
+                    collections::btree<std::string>
+                >
+            );
+
+            static_assert(collections::btree<int>().size() == 0);
+
+            static_assert(collections::btree<std::string>().size() == 0);
+
+            static_assert(collections::btree<int>().empty());
+
+            static_assert(collections::btree<std::string>().empty());
+
+            static_assert(
+                collections::btree<int>().get_allocator() == std::allocator<int>()
+            );
+
+            static_assert(
+                collections::btree<std::string>().get_allocator() ==
+                std::allocator<std::string>()
+            );
+
+            static_assert(
+                !collections::btree<int>().minimum().has_value()
+            );
+
+            static_assert(
+                !collections::btree<int>().maximum().has_value()
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(btree_test, constructors__alloc_and_compare) {
+            constexpr auto alloc = std::allocator<int>();
+            constexpr auto tree = collections::btree<int>(std::less<int>(), alloc);
+
+            static_assert(alloc == tree.get_allocator());
         }
 
         TEST_F(btree_test, constructors__copy) {
