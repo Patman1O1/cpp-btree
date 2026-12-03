@@ -31,8 +31,54 @@ namespace collections::btree_testing {
 
             static_assert(collections::btree<int>().size() == 0);
             static_assert(collections::btree<int>().empty());
+            static_assert(
+                collections::btree<int>().get_allocator() ==
+                std::allocator<int>()
+            );
+        }
 
-            SUCCEED();
+        TEST_F(btree_test, constructors__copy) {
+            static_assert(
+                std::is_copy_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(
+                std::is_copy_constructible_v<collections::btree<std::string>>
+            );
+
+            static_assert(
+                !std::is_trivially_copy_constructible_v<
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                !std::is_trivially_copy_constructible_v<
+                    collections::btree<std::string>
+                >
+            );
+        }
+
+        TEST_F(btree_test, constructors__move) {
+            static_assert(
+                std::is_move_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(
+                std::is_move_constructible_v<collections::btree<std::string>>
+            );
+
+            static_assert(
+                !std::is_trivially_move_constructible_v<
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                !std::is_trivially_move_constructible_v<
+                    collections::btree<std::string>
+                >
+            );
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
@@ -242,6 +288,10 @@ namespace collections::btree_testing {
                     collections::btree<std::string>::const_iterator
                 >
             );
+        }
+
+        TEST_F(iterator_test, constructors__btree) {
+
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
