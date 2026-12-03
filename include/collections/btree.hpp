@@ -49,11 +49,11 @@ namespace collections {
 
         using allocator_type = Allocator;
 
+        using compare_type = Compare;
+
         using size_type = std::size_t;
 
         using difference_type = std::ptrdiff_t;
-
-        using compare = Compare;
 
         using ator_traits = std::allocator_traits<allocator_type>;
 
@@ -212,7 +212,7 @@ namespace collections {
         node_allocator_type alloc;
 
         [[no_unique_address]]
-        compare cmp;
+        compare_type cmp;
 
         // ── Methods (Private) ───────────────────────────────────────────────
         template<typename... Args>
@@ -244,9 +244,9 @@ namespace collections {
             struct node* const node
         ) noexcept(
             std::is_nothrow_invocable_v<
-                compare&,
-                const value_type&,
-                const value_type&
+                compare_type&,
+                const_reference,
+                const_reference
             >
         ) -> std::pair<struct node*, bool> {
             // Ensure `node` is detached.
@@ -685,7 +685,6 @@ namespace collections {
             }
 
         public:
-
             // ── Overloaded Operators ────────────────────────────────────────
             constexpr auto operator=(
                 const node_type&
@@ -785,6 +784,17 @@ namespace collections {
 
         // TODO: Need to test
         explicit constexpr btree(
+            const compare_type& comp,
+            const allocator_type& alloc = allocator_type()
+        ) : root(nullptr),
+            min(nullptr),
+            max(nullptr),
+            sz(0),
+            alloc(alloc),
+            cmp(comp) {}
+
+        // TODO: Need to test
+        explicit constexpr btree(
             const allocator_type& alloc
         ) : root(nullptr),
             min(nullptr),
@@ -794,20 +804,13 @@ namespace collections {
             cmp() {}
 
         // TODO: Need to implement
-        explicit constexpr btree(
-            const size_type count,
-            const allocator_type& alloc = allocator_type()
-        ) : btree(alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
-
-        // TODO: Need to implement
+        template<std::input_iterator InputIt>
         constexpr btree(
-            const size_type count,
-            const_reference value,
+            InputIt first,
+            InputIt last,
+            const compare_type& comp = compare_type(),
             const allocator_type& alloc = allocator_type()
-        ) : btree(alloc) {
+        ) : btree(comp, alloc) {
             std::println(stderr, "Not implemented");
             std::terminate();
         }
@@ -817,12 +820,31 @@ namespace collections {
         constexpr btree(
             InputIt first,
             InputIt last,
-            const allocator_type& alloc = allocator_type()
-        ) : btree(alloc) {
+            const allocator_type& alloc
+        ) : btree(first, last, compare_type(), alloc) {
             std::println(stderr, "Not implemented");
             std::terminate();
         }
-        
+
+        // TODO: Need to implement
+        constexpr btree(
+            std::initializer_list<value_type> values,
+            const compare_type& cmp = compare_type(),
+            const allocator_type& alloc = allocator_type()
+        ) : btree(cmp, alloc) {
+            std::println(stderr, "Not implemented");
+            std::terminate();
+        }
+
+        // TODO Need to implement
+        constexpr btree(
+            std::initializer_list<value_type> values,
+            const allocator_type& alloc
+        ) : btree(values, compare_type(), alloc) {
+            std::println(stderr, "Not implemented");
+            std::terminate();
+        }
+
         // TODO: Need to implement
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
@@ -860,15 +882,6 @@ namespace collections {
             std::terminate();
         }
 
-        // TODO: Need to implement
-        constexpr btree(
-            std::initializer_list<value_type> values,
-            const allocator_type& alloc = allocator_type()
-        ) : btree(alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
-
         // ── Destructor ──────────────────────────────────────────────────────
         // TODO: Need to implement
         constexpr ~btree() noexcept {
@@ -887,7 +900,7 @@ namespace collections {
         // TODO: Need to implement
         constexpr auto operator=(btree&& rhs) noexcept(
             std::allocator_traits<allocator_type>::is_always_equal::value &&
-            std::is_nothrow_move_assignable<compare>::value
+            std::is_nothrow_move_assignable<compare_type>::value
         ) -> btree&;
 
         // TODO: Need to implement
@@ -1071,8 +1084,8 @@ namespace collections {
         
         // TODO: Need to implement
         constexpr void swap(btree& other) noexcept(
-            std::allocator_traits<Allocator>::is_always_equal::value &&
-            std::is_nothrow_swappable_v<compare>
+            std::allocator_traits<allocator_type>::is_always_equal::value &&
+            std::is_nothrow_swappable_v<compare_type>
         );
 
         // TODO: Need to implement
@@ -1130,9 +1143,9 @@ namespace collections {
             const_reference value
         ) const -> const_iterator;
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto comp() const -> compare;
+        constexpr auto comp() const -> compare_type { return this->cmp; }
     };
 
     // ── Deduction Guides ────────────────────────────────────────────────────
