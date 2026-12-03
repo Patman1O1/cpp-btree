@@ -1152,9 +1152,10 @@ namespace collections {
         constexpr auto minimum() const noexcept -> std::optional<
             std::reference_wrapper<value_type>
         > {
-            return this->min != nullptr
-                ? std::ref(this->min->value)
-                : std::nullopt;
+            if (this->min == nullptr) {
+                return std::nullopt;
+            }
+            return std::ref(this->min->value);
         }
 
         // TODO: Need to test
@@ -1162,9 +1163,10 @@ namespace collections {
         constexpr auto maximum() const noexcept -> std::optional<
             std::reference_wrapper<value_type>
         > {
-            return this->max != nullptr
-                ? std::ref(this->max->value)
-                : std::nullopt;
+            if (this->max == nullptr) {
+                return std::nullopt;
+            }
+            return std::ref(this->max->value);
         }
     };
 
