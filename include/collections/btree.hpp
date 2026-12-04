@@ -60,9 +60,9 @@ namespace collections {
 
         using ator_traits = std::allocator_traits<allocator_type>;
 
-        using pointer = ator_traits::pointer;
+        using pointer = typename ator_traits::pointer;
 
-        using const_pointer = ator_traits::const_pointer;
+        using const_pointer = typename ator_traits::const_pointer;
 
         using reference = value_type&;
 
@@ -553,8 +553,6 @@ namespace collections {
                 const btree& tree
             ) noexcept : node(tree.min), tree(std::addressof(tree)) {}
 
-            // Implicit conversion from `iterator`, as with standard
-            // containers (lets `begin()` be passed to `erase`, `insert`, ...).
             // TODO: Need to test
             constexpr const_iterator(
                 const iterator& it
