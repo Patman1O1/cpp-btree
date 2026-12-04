@@ -840,24 +840,18 @@ namespace collections {
             const allocator_type& alloc
         ) : btree(first, last, compare_type(), alloc) {}
 
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr btree(
-            std::initializer_list<value_type> values,
+            const std::initializer_list<value_type> values,
             const compare_type& cmp = compare_type(),
             const allocator_type& alloc = allocator_type()
-        ) : btree(cmp, alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
+        ) : btree(values.begin(), values.end(), cmp, alloc) {}
 
-        // TODO Need to implement
+        // TODO Need to test
         constexpr btree(
-            std::initializer_list<value_type> values,
+            const std::initializer_list<value_type> values,
             const allocator_type& alloc
-        ) : btree(values, compare_type(), alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
+        ) : btree(values.begin(), values.end(), compare_type(), alloc) {}
 
         // TODO: Need to implement
         template<std::ranges::input_range R> requires(
