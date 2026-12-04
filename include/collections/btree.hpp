@@ -845,7 +845,6 @@ namespace collections {
             const allocator_type& alloc
         ) : btree(values.begin(), values.end(), compare_type(), alloc) {}
 
-        // TODO: Need to test
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
         )
@@ -862,7 +861,6 @@ namespace collections {
             }
         }
 
-        // TODO: Need to test
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
         )
