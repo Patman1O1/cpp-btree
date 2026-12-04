@@ -842,7 +842,6 @@ namespace collections {
             const allocator_type& alloc = allocator_type()
         ) : btree(values.begin(), values.end(), cmp, alloc) {}
 
-        // TODO Need to test
         constexpr btree(
             const std::initializer_list<value_type> values,
             const allocator_type& alloc
