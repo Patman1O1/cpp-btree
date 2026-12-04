@@ -836,7 +836,6 @@ namespace collections {
             const allocator_type& alloc
         ) : btree(first, last, compare_type(), alloc) {}
 
-        // TODO: Need to test
         constexpr btree(
             const std::initializer_list<value_type> values,
             const compare_type& cmp = compare_type(),
