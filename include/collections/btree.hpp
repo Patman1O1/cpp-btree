@@ -236,7 +236,7 @@ namespace collections {
         [[nodiscard]]
         constexpr auto construct_node(
             Args&&... args
-        ) -> std::expected<struct node*, std::error_code> {
+        ) -> struct node* {
             struct node* node = node_ator_traits::allocate(this->alloc, 1);
             try {
                 node_ator_traits::construct(
