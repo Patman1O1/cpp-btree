@@ -695,6 +695,235 @@ namespace collections::btree_testing {
             EXPECT_EQ(to_vector(tree), (std::vector<int>{1, 2, 3}));
         }
 
+        TEST_F(btree_test, constructors__input_iter_with_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    const int*,
+                    const int*,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    const std::string*,
+                    const std::string*,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            // Single-pass input iterators are accepted.
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::istream_iterator<int>,
+                    std::istream_iterator<int>,
+                    const std::allocator<int>&
+                >
+            );
+
+            // Arguments that aren't iterators are rejected.
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<int>,
+                    int,
+                    int,
+                    const std::allocator<int>&
+                >
+            );
+
+            // A third argument that is an allocator is deduced as the
+            // allocator, not the comparator.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::begin(distinct_ints),
+                            std::end(distinct_ints),
+                            std::allocator<int>()
+                        )
+                    ),
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::begin(distinct_ints),
+                            std::end(distinct_ints),
+                            id_allocator<int>(7)
+                        )
+                    ),
+                    collections::btree<int, std::less<int>, id_allocator<int>>
+                >
+            );
+
+            // An empty range gives an empty tree.
+            static_assert(
+                collections::btree<int>(
+                    std::begin(distinct_ints),
+                    std::begin(distinct_ints),
+                    std::allocator<int>()
+                ).empty()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::begin(distinct_ints),
+                    std::begin(distinct_ints),
+                    std::allocator<int>()
+                ).minimum().has_value()
+            );
+
+            // Every element is inserted, in sorted order.
+            static_assert(
+                collections::btree<int>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    std::allocator<int>()
+                ).size() == 5
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::begin(distinct_ints),
+                        std::end(distinct_ints),
+                        std::allocator<int>()
+                    )
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    std::allocator<int>()
+                ).minimum()->get() == 1
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    std::allocator<int>()
+                ).maximum()->get() == 8
+            );
+
+            // Repeated values are stored once.
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::begin(repeated_ints),
+                        std::end(repeated_ints),
+                        std::allocator<int>()
+                    )
+                ) == std::vector{1, 2, 3}
+            );
+
+            // The allocator passed in is the one stored, and it's the one
+            // used to build the nodes.
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    id_allocator<int>(7)
+                ).get_allocator() != id_allocator<int>(8)
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int, std::less<int>, id_allocator<int>>(
+                        std::begin(distinct_ints),
+                        std::end(distinct_ints),
+                        id_allocator<int>(7)
+                    )
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            // The comparator is default-constructed.
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::begin(distinct_ints),
+                    std::end(distinct_ints),
+                    id_allocator<int>(7)
+                ).comp().id == 0
+            );
+
+            // ...but it's still the tree's own `compare_type` that decides
+            // the order.
+            static_assert(
+                to_vector(
+                    collections::btree<int, std::greater<int>>(
+                        std::begin(distinct_ints),
+                        std::end(distinct_ints),
+                        std::allocator<int>()
+                    )
+                ) == std::vector{8, 5, 4, 3, 1}
+            );
+
+            // Elements are constructed from the iterator's value type.
+            static_assert(
+                collections::btree<std::string>(
+                    std::begin(words),
+                    std::end(words),
+                    std::allocator<std::string>()
+                ).size() == 3
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::begin(words),
+                    std::end(words),
+                    std::allocator<std::string>()
+                ).minimum()->get() == "apple"
+            );
+
+            static_assert(
+                collections::btree<std::string>(
+                    std::begin(words),
+                    std::end(words),
+                    std::allocator<std::string>()
+                ).maximum()->get() == "pear"
+            );
+
+            // GCC 14 can't build a `std::vector<std::string>` at compile
+            // time, so the full order is checked at runtime.
+            EXPECT_EQ(
+                to_vector(
+                    collections::btree<std::string>(
+                        std::begin(words),
+                        std::end(words),
+                        std::allocator<std::string>()
+                    )
+                ),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            // Single-pass input is read exactly once.
+            std::istringstream input("3 1 2 3");
+            const auto tree = collections::btree<int>(
+                std::istream_iterator<int>(input),
+                std::istream_iterator<int>(),
+                std::allocator<int>()
+            );
+
+            EXPECT_EQ(tree.size(), 3);
+            EXPECT_EQ(to_vector(tree), (std::vector<int>{1, 2, 3}));
+        }
+
         TEST_F(btree_test, constructors__copy) {
             static_assert(
                 std::is_copy_constructible_v<collections::btree<int>>
