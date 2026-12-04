@@ -819,7 +819,7 @@ namespace collections {
             alloc(alloc),
             cmp() {}
 
-        // TODO: Need to implement
+        // TODO: Need to test
         template<std::input_iterator InputIt>
         constexpr btree(
             const InputIt first,
@@ -827,20 +827,20 @@ namespace collections {
             const compare_type& comp = compare_type(),
             const allocator_type& alloc = allocator_type()
         ) : btree(comp, alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
+            for (InputIt it = first; it != last; ++it) {
+                static_cast<void>(
+                    this->insert_node(this->construct_node(*it))
+                );
+            }
         }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         template<std::input_iterator InputIt>
         constexpr btree(
             InputIt first,
             InputIt last,
             const allocator_type& alloc
-        ) : btree(first, last, compare_type(), alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
+        ) : btree(first, last, compare_type(), alloc) {}
 
         // TODO: Need to implement
         constexpr btree(
@@ -1050,53 +1050,97 @@ namespace collections {
             const_iterator first,
             const_iterator last
         ) -> iterator;
-        // TODO: Need to implement
-        constexpr auto begin() noexcept -> iterator;
 
-        // TODO: Need to implement
+        // TODO: Need to test
+        constexpr auto begin() noexcept -> iterator {
+            return iterator(this->min, this);
+        }
+
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto begin() const noexcept -> const_iterator;
+        constexpr auto begin() const noexcept -> const_iterator {
+            return const_iterator(this->min, this);
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto cbegin() const noexcept -> const_iterator;
+        constexpr auto cbegin() const noexcept -> const_iterator {
+            return const_iterator(this->min, this);
+        }
 
-        // TODO: Need to implement
-        constexpr auto rbegin() noexcept -> reverse_iterator;
+        // TODO: Need to test
+        constexpr auto rbegin() noexcept -> reverse_iterator {
+            return reverse_iterator(this->end());
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto rbegin() const noexcept -> const_reverse_iterator;
+        constexpr auto rbegin() const noexcept -> const_reverse_iterator {
+            return const_reverse_iterator(this->cend());
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto crbegin() const noexcept -> const_reverse_iterator;
+        constexpr auto crbegin() const noexcept -> const_reverse_iterator {
+            return const_reverse_iterator(this->crend());
+        }
 
-        // TODO: Need to implement
-        constexpr auto end() noexcept -> iterator;
+        // TODO: Need to test
+        constexpr auto end() noexcept -> iterator {
+            return iterator(nullptr, this);
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto end() const noexcept -> const_iterator;
+        constexpr auto end() const noexcept -> const_iterator {
+            return const_iterator(nullptr, this);
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto cend() const noexcept -> const_iterator;
+        constexpr auto cend() const noexcept -> const_iterator {
+            return const_iterator(nullptr, this);
+        }
 
-        // TODO: Need to implement
-        constexpr auto rend() noexcept -> reverse_iterator;
+        // TODO: Need to test
+        constexpr auto rend() noexcept -> reverse_iterator {
+            return reverse_iterator(this->begin());
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto rend() const noexcept -> const_reverse_iterator;
+        constexpr auto rend() const noexcept -> const_reverse_iterator {
+            return const_reverse_iterator(this->begin());
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         [[nodiscard]]
-        constexpr auto crend() const noexcept -> const_reverse_iterator;
+        constexpr auto crend() const noexcept -> const_reverse_iterator {
+            return const_reverse_iterator(this->begin());
+        }
 
          
-        // TODO: Need to implement
-        constexpr void clear() noexcept;
+        // TODO: Need to test
+        constexpr void clear() noexcept {
+            struct node* node = this->root;
+            while (node != nullptr) {
+                if (node->has_left()) {
+                    node = node->left;
+                } else if (node->has_right()) {
+                    node = node->right;
+                } else {
+                    struct node* const parent = node->parent;
+                    if (!parent->is_root()) {
+                        if (node == parent->left) {
+                            parent->left = nullptr;
+                        } else {
+                            parent->right = nullptr;
+                        }
+                    }
+                    this->destroy_node(node);
+                }
+            }
+        }
         
         // TODO: Need to implement
         constexpr void swap(btree& other) noexcept(
