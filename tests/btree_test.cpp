@@ -17,66 +17,120 @@
 #include <collections/btree.hpp>
 
 namespace collections::btree_testing {
-    // ── Test Fixtures ───────────────────────────────────────────────────────
     namespace {
+        // ── Test Fixtures ───────────────────────────────────────────────────
         class btree_test : public ::testing::Test {};
 
         class iterator_test : public ::testing::Test {};
 
         class const_iterator_test : public ::testing::Test {};
 
-        // ── Test Helpers ────────────────────────────────────────────────────
+        // ── `struct id_compare` Definition ──────────────────────────────────
         // A comparator with state, so a test can tell which instance a
         // btree is holding.
         struct id_compare {
-            int id = 0;
+            // ── Fields ──────────────────────────────────────────────────────
+            int id;
+
+            // ── Constructors ────────────────────────────────────────────────
+            constexpr id_compare() noexcept : id(0) {}
+
+            explicit constexpr id_compare(const int id) noexcept : id(id) {}
+
+            constexpr id_compare(const id_compare&) = default;
+
+            constexpr id_compare(id_compare&&) noexcept = default;
+
+            // ── Destructor ──────────────────────────────────────────────────
+            constexpr ~id_compare() noexcept = default;
+
+            // ── Operators ───────────────────────────────────────────────────
+            constexpr auto operator=(
+                const id_compare&
+            ) -> id_compare& = default;
+
+            constexpr auto operator=(
+                id_compare&&
+            ) -> id_compare& = default;
+
+            [[nodiscard]]
+            constexpr auto operator==(
+                const id_compare&
+            ) const noexcept -> bool = default;
+
+            [[nodiscard]]
+            constexpr auto operator<=>(
+                const id_compare&
+            ) const noexcept = default;
 
             [[nodiscard]]
             constexpr auto operator()(
                 const int lhs,
                 const int rhs
-            ) const noexcept -> bool {
-                return lhs < rhs;
-            }
+            ) const noexcept -> bool { return lhs < rhs; }
         };
 
+        // ── `struct id_allocator` Definition ────────────────────────────────
         // An allocator with state. Unlike `std::allocator`, two of these
         // only compare equal when their ids match, so a test can tell which
         // instance a btree is holding.
         template<typename T>
         struct id_allocator {
+            // ── Aliases ─────────────────────────────────────────────────────────
             using value_type = T;
 
-            int id = 0;
+            // ── Fields ──────────────────────────────────────────────────────────
+            int id;
 
-            constexpr id_allocator() noexcept = default;
+            // ── Constructors ────────────────────────────────────────────────────
+            constexpr id_allocator() noexcept : id(0) {}
 
             explicit constexpr id_allocator(const int id) noexcept : id(id) {}
 
             // Needed so the btree can rebind this to its node type and back.
             template<typename U>
-            constexpr id_allocator(
+            explicit constexpr id_allocator(
                 const id_allocator<U>& other
             ) noexcept : id(other.id) {}
 
-            [[nodiscard]]
-            constexpr auto allocate(const std::size_t n) -> T* {
-                return std::allocator<T>().allocate(n);
-            }
+            constexpr id_allocator(const id_allocator&) = default;
 
-            constexpr void deallocate(
-                T* const p,
-                const std::size_t n
-            ) noexcept {
-                std::allocator<T>().deallocate(p, n);
-            }
+            constexpr id_allocator(id_allocator&&) noexcept = default;
+
+            // ── Operators ───────────────────────────────────────────────────
+            constexpr auto operator=(
+                const id_allocator&
+            ) -> id_allocator& = default;
+
+            constexpr auto operator=(
+                id_allocator&&
+            ) noexcept -> id_allocator& = default;
 
             [[nodiscard]]
             constexpr auto operator==(
                 const id_allocator&
             ) const noexcept -> bool = default;
+
+            [[nodiscard]]
+            constexpr auto operator<=>(
+                const id_allocator&
+            ) const noexcept = default;
+
+            // ── Methods ─────────────────────────────────────────────────────
+            [[nodiscard]]
+            constexpr auto allocate(const std::size_t n) -> value_type* {
+                return std::allocator<T>().allocate(n);
+            }
+
+            constexpr void deallocate(
+                value_type* const p,
+                const std::size_t n
+            ) noexcept {
+                std::allocator<value_type>().deallocate(p, n);
+            }
         };
 
+        // ── Functions ───────────────────────────────────────────────────────
         // Collects a btree's elements in iteration order.
         template<typename Tree>
         [[nodiscard]]
@@ -86,6 +140,7 @@ namespace collections::btree_testing {
             return {tree.begin(), tree.end()};
         }
 
+        // ── Constants ───────────────────────────────────────────────────────
         // Unsorted input with no repeated values.
         constexpr int distinct_ints[] = {5, 3, 8, 1, 4};
 
