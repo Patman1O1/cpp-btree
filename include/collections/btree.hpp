@@ -1226,17 +1226,6 @@ namespace collections {
         }
     };
 
-    namespace {
-        template<typename A>
-        concept allocator_like = requires(A& alloc, std::size_t n) {
-            typename A::value_type;
-            alloc.deallocate(alloc.allocate(n), n);
-        };
-
-        template<typename C>
-        concept comparator_like = !allocator_like<C>;
-    }
-
     // ── Deduction Guides ──────────────────────────────────────────────────── 
     template<
         std::input_iterator InputIt,
