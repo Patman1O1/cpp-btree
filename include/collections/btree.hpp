@@ -1101,7 +1101,6 @@ namespace collections {
         constexpr auto crend() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->begin());
         }
-
          
         // TODO: Need to test
         constexpr void clear() noexcept {
