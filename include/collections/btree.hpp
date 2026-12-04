@@ -826,9 +826,7 @@ namespace collections {
             const allocator_type& alloc = allocator_type()
         ) : btree(comp, alloc) {
             for (InputIt it = first; it != last; ++it) {
-                static_cast<void>(
-                    this->insert_node(this->construct_node(*it))
-                );
+                static_cast<void>(this->emplace(*it));
             }
         }
 
@@ -1115,16 +1113,21 @@ namespace collections {
                     node = node->right;
                 } else {
                     struct node* const parent = node->parent;
-                    if (!parent->is_root()) {
+                    if (parent != nullptr) {
                         if (node == parent->left) {
                             parent->left = nullptr;
                         } else {
                             parent->right = nullptr;
                         }
                     }
+
                     this->destroy_node(node);
+                    node = parent;
                 }
             }
+            
+            this->root = this->min = this->max = nullptr;
+            this->sz = 0;
         }
         
         // TODO: Need to implement
