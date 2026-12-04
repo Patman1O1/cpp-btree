@@ -1217,13 +1217,12 @@ namespace collections {
     };
 
     // ── Deduction Guides ────────────────────────────────────────────────────
-    // TODO: Need to test
     template<
         std::input_iterator InputIt,
-        typename Comp = std::less<
+        class Comp = std::less<
             typename std::iterator_traits<InputIt>::value_type
         >,
-        typename Alloc = std::allocator<
+        class Alloc = std::allocator<
             typename std::iterator_traits<InputIt>::value_type
         >
     >
@@ -1233,7 +1232,55 @@ namespace collections {
         Comp = Comp(),
         Alloc = Alloc()
     ) -> btree<
-        typename std::iterator_traits<InputIt>::value_type, Comp, Alloc
+        typename std::iterator_traits<InputIt>::value_type,
+        Comp,
+        Alloc
+    >;
+
+    template<
+        typename T,
+        typename Comp = std::less<T>,
+        typename Alloc = std::allocator<T>
+    >
+    btree(
+        std::initializer_list<T>,
+        Comp = Comp(),
+        Alloc = Alloc()
+    ) -> btree<T, Comp, Alloc>;
+
+    template<std::input_iterator InputIt, typename Alloc>
+    btree(
+        InputIt,
+        InputIt,
+        Alloc
+    ) -> btree<
+        typename std::iterator_traits<InputIt>::value_type,
+        std::less<typename std::iterator_traits<InputIt>::value_type>,
+        Alloc
+    >;
+    template<typename T, typename Alloc>
+    btree(std::initializer_list<T>, Alloc) -> btree<T, std::less<T>, Alloc>;
+
+    template<
+        std::ranges::input_range R,
+        typename Compare = std::less<std::ranges::range_value_t<R>>,
+        typename Alloc = std::allocator<std::ranges::range_value_t<R>>
+    >
+    btree(
+        std::from_range_t,
+        R&&, Compare = Compare(),
+        Alloc = Alloc()
+    ) -> btree<std::ranges::range_value_t<R>, Compare, Alloc>;
+
+    template<std::ranges::input_range R, typename Alloc>
+    btree(
+        std::from_range_t,
+        R&&,
+        Alloc
+    ) -> btree<
+        std::ranges::range_value_t<R>,
+        std::less<std::ranges::range_value_t<R>>,
+        Alloc
     >;
 
     // ── Functions ───────────────────────────────────────────────────────────
