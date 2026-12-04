@@ -857,6 +857,17 @@ namespace collections {
         constexpr btree(
             std::from_range_t,
             R&& rg,
+            const compare_type& comp = compare_type(),
+            const allocator_type& alloc = allocator_type()
+        );
+
+        // TODO: Need to implement
+        template<std::ranges::input_range R> requires(
+            std::convertible_to<std::ranges::range_reference_t<R>, value_type>
+        )
+        constexpr btree(
+            std::from_range_t,
+            R&& rg,
             const allocator_type& alloc = allocator_type()
         ) : btree(alloc) {
             std::println(stderr, "Not implemented");
@@ -1216,63 +1227,110 @@ namespace collections {
         }
     };
 
-    // ── Deduction Guides ────────────────────────────────────────────────────
+    namespace {
+        template<typename A>
+        concept allocator_like = requires(A& alloc, std::size_t n) {
+            typename A::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        };
+
+        template<typename C>
+        concept comparator_like = !allocator_like<C>;
+    }
+
+    // ── Deduction Guides ──────────────────────────────────────────────────── 
     template<
         std::input_iterator InputIt,
-        class Comp = std::less<
-            typename std::iterator_traits<InputIt>::value_type
-        >,
-        class Alloc = std::allocator<
-            typename std::iterator_traits<InputIt>::value_type
-        >
-    >
+        typename Comp = std::less<std::iter_value_t<InputIt>>,
+        typename Alloc = std::allocator<std::iter_value_t<InputIt>>
+    > requires(
+        !requires(Comp& comp, std::size_t n) {
+            typename Comp::value_type;
+            comp.deallocate(comp.allocate(n), n);
+        } &&
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(
         InputIt,
         InputIt,
         Comp = Comp(),
         Alloc = Alloc()
-    ) -> btree<
-        typename std::iterator_traits<InputIt>::value_type,
-        Comp,
-        Alloc
-    >;
+    ) -> btree<std::iter_value_t<InputIt>, Comp, Alloc>;
 
     template<
         typename T,
         typename Comp = std::less<T>,
         typename Alloc = std::allocator<T>
-    >
+    > requires(
+        !requires(Comp& comp, std::size_t n) {
+            typename Comp::value_type;
+            comp.deallocate(comp.allocate(n), n);
+        } &&
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(
         std::initializer_list<T>,
         Comp = Comp(),
         Alloc = Alloc()
     ) -> btree<T, Comp, Alloc>;
 
-    template<std::input_iterator InputIt, typename Alloc>
+    template<std::input_iterator InputIt, typename Alloc> requires(
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(
         InputIt,
         InputIt,
         Alloc
     ) -> btree<
-        typename std::iterator_traits<InputIt>::value_type,
-        std::less<typename std::iterator_traits<InputIt>::value_type>,
+        std::iter_value_t<InputIt>,
+        std::less<std::iter_value_t<InputIt>>,
         Alloc
     >;
-    template<typename T, typename Alloc>
+
+    template<typename T, typename Alloc> requires(
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(std::initializer_list<T>, Alloc) -> btree<T, std::less<T>, Alloc>;
 
     template<
         std::ranges::input_range R,
-        typename Compare = std::less<std::ranges::range_value_t<R>>,
+        typename Comp = std::less<std::ranges::range_value_t<R>>,
         typename Alloc = std::allocator<std::ranges::range_value_t<R>>
-    >
+    > requires(
+        !requires(Comp& comp, std::size_t n) {
+            typename Comp::value_type;
+            comp.deallocate(comp.allocate(n), n);
+        } &&
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(
         std::from_range_t,
-        R&&, Compare = Compare(),
+        R&&,
+        Comp = Comp(),
         Alloc = Alloc()
-    ) -> btree<std::ranges::range_value_t<R>, Compare, Alloc>;
+    ) -> btree<std::ranges::range_value_t<R>, Comp, Alloc>;
 
-    template<std::ranges::input_range R, typename Alloc>
+    template<std::ranges::input_range R, typename Alloc> requires(
+        requires(Alloc& alloc, std::size_t n) {
+            typename Alloc::value_type;
+            alloc.deallocate(alloc.allocate(n), n);
+        }
+    )
     btree(
         std::from_range_t,
         R&&,
@@ -1282,7 +1340,7 @@ namespace collections {
         std::less<std::ranges::range_value_t<R>>,
         Alloc
     >;
-
+   
     // ── Functions ───────────────────────────────────────────────────────────
     // TODO: Need to implement
     template<typename T, typename Comp, typename Alloc>
