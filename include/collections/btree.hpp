@@ -891,15 +891,8 @@ namespace collections {
         }
 
         // ── Destructor ──────────────────────────────────────────────────────
-        // TODO: Need to implement
-        constexpr ~btree() noexcept {
-            if (this->root == nullptr) [[unlikely]] {
-                return;
-            }
-            
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
+        // TODO: Need to test
+        constexpr ~btree() noexcept { this->clear(); }
         
         // ── Overloaded Operators ────────────────────────────────────────────
         // TODO: Need to implement
