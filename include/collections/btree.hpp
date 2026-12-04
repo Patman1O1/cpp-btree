@@ -869,8 +869,13 @@ namespace collections {
         constexpr btree(
             std::from_range_t,
             R&& rg,
-            const allocator_type& alloc = allocator_type()
-        ) : btree(std::from_range, rg, compare_type(), alloc) {}
+            const allocator_type& alloc
+        ) : btree(
+                std::from_range,
+                std::forward<R>(rg),
+                compare_type(),
+                alloc
+        ) {}
 
         // TODO: Need to implement
         constexpr btree(const btree& other);
