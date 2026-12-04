@@ -835,8 +835,8 @@ namespace collections {
         // TODO: Need to test
         template<std::input_iterator InputIt>
         constexpr btree(
-            InputIt first,
-            InputIt last,
+            const InputIt first,
+            const InputIt last,
             const allocator_type& alloc
         ) : btree(first, last, compare_type(), alloc) {}
 
