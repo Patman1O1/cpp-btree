@@ -3,6 +3,8 @@
 // ISO C++ Includes
 #include <functional>
 #include <iterator>
+#include <memory>
+#include <ranges>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1290,6 +1292,542 @@ namespace collections::btree_testing {
             // Works at runtime too.
             const collections::btree<int> tree(
                 {3, 1, 2, 3},
+                std::allocator<int>()
+            );
+
+            EXPECT_EQ(tree.size(), 3);
+            EXPECT_EQ(to_vector(tree), (std::vector<int>{1, 2, 3}));
+        }
+
+        TEST_F(btree_test, constructors__from_range_with_cmp_and_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::vector<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    std::from_range_t,
+                    std::vector<std::string>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::vector<int>&,
+                    const std::less<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::vector<int>&,
+                    const std::less<int>&,
+                    const std::allocator<int>&
+                >
+            );
+
+            // Single-pass input ranges are accepted.
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::ranges::istream_view<int>&
+                >
+            );
+
+            // Arguments that aren't ranges are rejected.
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    int
+                >
+            );
+
+            // Ranges whose elements don't implicitly convert are rejected.
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::vector<std::string>&
+                >
+            );
+
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<std::string>,
+                    std::from_range_t,
+                    std::vector<std::string_view>&
+                >
+            );
+
+            // Copying from a range of move-only elements is rejected.
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<std::unique_ptr<int>>,
+                    std::from_range_t,
+                    std::vector<std::unique_ptr<int>>&
+                >
+            );
+
+            // The deduction guides pick the element type from the range.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(std::from_range, distinct_ints)
+                    ),
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::from_range,
+                            distinct_ints,
+                            std::greater<int>()
+                        )
+                    ),
+                    collections::btree<int, std::greater<int>>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::from_range,
+                            distinct_ints,
+                            std::greater<int>(),
+                            std::allocator<int>()
+                        )
+                    ),
+                    collections::btree<int, std::greater<int>>
+                >
+            );
+
+            // An empty range gives an empty tree.
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    std::views::empty<int>
+                ).empty()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::from_range,
+                    std::views::empty<int>
+                ).minimum().has_value()
+            );
+
+            // Every element is inserted, in sorted order.
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints
+                ).size() == 5
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int>(std::from_range, distinct_ints)
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints
+                ).minimum()->get() == 1
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints
+                ).maximum()->get() == 8
+            );
+
+            // Repeated values are stored once.
+            static_assert(
+                to_vector(
+                    collections::btree<int>(std::from_range, repeated_ints)
+                ) == std::vector{1, 2, 3}
+            );
+
+            // Views and temporary containers both work.
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        std::views::iota(0, 10) |
+                        std::views::filter([](const int x) {
+                            return x % 3 == 0;
+                        })
+                    )
+                ) == std::vector{0, 3, 6, 9}
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        std::vector{3, 1, 2}
+                    )
+                ) == std::vector{1, 2, 3}
+            );
+
+            // The comparator passed in decides the order.
+            static_assert(
+                to_vector(
+                    collections::btree<int, std::greater<int>>(
+                        std::from_range,
+                        distinct_ints,
+                        std::greater<int>()
+                    )
+                ) == std::vector{8, 5, 4, 3, 1}
+            );
+
+            // The comparator and allocator passed in are the ones stored.
+            static_assert(
+                collections::btree<int, id_compare>(
+                    std::from_range,
+                    distinct_ints,
+                    id_compare{42}
+                ).comp().id == 42
+            );
+
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints,
+                    id_compare{42},
+                    id_allocator<int>(7)
+                ).comp().id == 42
+            );
+
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints,
+                    id_compare{42},
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int, id_compare, id_allocator<int>>(
+                        std::from_range,
+                        distinct_ints,
+                        id_compare{42},
+                        id_allocator<int>(7)
+                    )
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            // Defaults: a default-constructed comparator and allocator.
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints
+                ).comp().id == 0
+            );
+
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints
+                ).get_allocator() == id_allocator<int>()
+            );
+
+            // Strings are copied out of an lvalue range.
+            const std::vector<std::string> strings = {"pear", "apple", "fig"};
+
+            EXPECT_EQ(
+                to_vector(
+                    collections::btree<std::string>(std::from_range, strings)
+                ),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_EQ(strings.size(), 3);
+
+            // Elements of an rvalue range are moved, not copied.
+            std::vector<std::unique_ptr<int>> pointers;
+            pointers.push_back(std::make_unique<int>(1));
+            pointers.push_back(std::make_unique<int>(2));
+
+            const auto owners = collections::btree<std::unique_ptr<int>>(
+                std::from_range,
+                pointers | std::views::as_rvalue
+            );
+
+            EXPECT_EQ(owners.size(), 2);
+            EXPECT_EQ(pointers[0], nullptr);
+            EXPECT_EQ(pointers[1], nullptr);
+
+            // Single-pass input is read exactly once.
+            std::istringstream input("3 1 2 3");
+            auto numbers = std::views::istream<int>(input);
+            const auto tree = collections::btree<int>(
+                std::from_range,
+                numbers
+            );
+
+            EXPECT_EQ(tree.size(), 3);
+            EXPECT_EQ(to_vector(tree), (std::vector<int>{1, 2, 3}));
+        }
+
+        TEST_F(btree_test, constructors__from_range_with_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::vector<int>&,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    std::from_range_t,
+                    std::vector<std::string>&,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            // Single-pass input ranges are accepted.
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    std::ranges::istream_view<int>&,
+                    const std::allocator<int>&
+                >
+            );
+
+            // Arguments that aren't ranges are rejected.
+            static_assert(
+                !std::is_constructible_v<
+                    collections::btree<int>,
+                    std::from_range_t,
+                    int,
+                    const std::allocator<int>&
+                >
+            );
+
+            // A third argument that is an allocator is deduced as the
+            // allocator, not the comparator.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::from_range,
+                            distinct_ints,
+                            std::allocator<int>()
+                        )
+                    ),
+                    collections::btree<int>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::from_range,
+                            distinct_ints,
+                            id_allocator<int>(7)
+                        )
+                    ),
+                    collections::btree<int, std::less<int>, id_allocator<int>>
+                >
+            );
+
+            // An empty range gives an empty tree.
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    std::views::empty<int>,
+                    std::allocator<int>()
+                ).empty()
+            );
+
+            static_assert(
+                !collections::btree<int>(
+                    std::from_range,
+                    std::views::empty<int>,
+                    std::allocator<int>()
+                ).minimum().has_value()
+            );
+
+            // Every element is inserted, in sorted order.
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints,
+                    std::allocator<int>()
+                ).size() == 5
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        distinct_ints,
+                        std::allocator<int>()
+                    )
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints,
+                    std::allocator<int>()
+                ).minimum()->get() == 1
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    distinct_ints,
+                    std::allocator<int>()
+                ).maximum()->get() == 8
+            );
+
+            // Repeated values are stored once.
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        repeated_ints,
+                        std::allocator<int>()
+                    )
+                ) == std::vector{1, 2, 3}
+            );
+
+            // Views and temporary containers both work.
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        std::views::iota(0, 10) |
+                        std::views::filter([](const int x) {
+                            return x % 3 == 0;
+                        }),
+                        std::allocator<int>()
+                    )
+                ) == std::vector{0, 3, 6, 9}
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int>(
+                        std::from_range,
+                        std::vector{3, 1, 2},
+                        std::allocator<int>()
+                    )
+                ) == std::vector{1, 2, 3}
+            );
+
+            // The allocator passed in is the one stored, and it's the one
+            // used to build the nodes.
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints,
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints,
+                    id_allocator<int>(7)
+                ).get_allocator() != id_allocator<int>(8)
+            );
+
+            static_assert(
+                to_vector(
+                    collections::btree<int, std::less<int>, id_allocator<int>>(
+                        std::from_range,
+                        distinct_ints,
+                        id_allocator<int>(7)
+                    )
+                ) == std::vector{1, 3, 4, 5, 8}
+            );
+
+            // The comparator is default-constructed.
+            static_assert(
+                collections::btree<int, id_compare, id_allocator<int>>(
+                    std::from_range,
+                    distinct_ints,
+                    id_allocator<int>(7)
+                ).comp().id == 0
+            );
+
+            // ...but it's still the tree's own `compare_type` that decides
+            // the order.
+            static_assert(
+                to_vector(
+                    collections::btree<int, std::greater<int>>(
+                        std::from_range,
+                        distinct_ints,
+                        std::allocator<int>()
+                    )
+                ) == std::vector{8, 5, 4, 3, 1}
+            );
+
+            // Strings are copied out of an lvalue range.
+            const std::vector<std::string> strings = {"pear", "apple", "fig"};
+
+            EXPECT_EQ(
+                to_vector(
+                    collections::btree<std::string>(
+                        std::from_range,
+                        strings,
+                        std::allocator<std::string>()
+                    )
+                ),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            // Elements of an rvalue range are moved, not copied.
+            std::vector<std::unique_ptr<int>> pointers;
+            pointers.push_back(std::make_unique<int>(1));
+            pointers.push_back(std::make_unique<int>(2));
+
+            const auto owners = collections::btree<std::unique_ptr<int>>(
+                std::from_range,
+                pointers | std::views::as_rvalue,
+                std::allocator<std::unique_ptr<int>>()
+            );
+
+            EXPECT_EQ(owners.size(), 2);
+            EXPECT_EQ(pointers[0], nullptr);
+            EXPECT_EQ(pointers[1], nullptr);
+
+            // Single-pass input is read exactly once.
+            std::istringstream input("3 1 2 3");
+            auto numbers = std::views::istream<int>(input);
+            const auto tree = collections::btree<int>(
+                std::from_range,
+                numbers,
                 std::allocator<int>()
             );
 
