@@ -845,7 +845,7 @@ namespace collections {
             const allocator_type& alloc
         ) : btree(values.begin(), values.end(), compare_type(), alloc) {}
 
-        // TODO: Need to implement
+        // TODO: Need to test
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
         )
@@ -854,9 +854,15 @@ namespace collections {
             R&& rg,
             const compare_type& comp = compare_type(),
             const allocator_type& alloc = allocator_type()
-        );
+        ) : btree(comp, alloc) {
+            for (auto&& value : rg) {
+                static_cast<void>(
+                    this->emplace(std::forward<decltype(value)>(value))
+                );
+            }
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
         )
@@ -864,10 +870,7 @@ namespace collections {
             std::from_range_t,
             R&& rg,
             const allocator_type& alloc = allocator_type()
-        ) : btree(alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
-        }
+        ) : btree(rg, compare_type(), alloc) {}
 
         // TODO: Need to implement
         constexpr btree(const btree& other);
