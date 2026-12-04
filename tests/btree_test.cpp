@@ -119,7 +119,7 @@ namespace collections::btree_testing {
             // ── Methods ─────────────────────────────────────────────────────
             [[nodiscard]]
             constexpr auto allocate(const std::size_t n) -> value_type* {
-                return std::allocator<T>().allocate(n);
+                return std::allocator<value_type>().allocate(n);
             }
 
             constexpr void deallocate(
