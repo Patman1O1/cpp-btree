@@ -1004,7 +1004,6 @@ namespace collections {
             return allocator_type(this->alloc);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto size() const noexcept -> size_type { return this->sz; }
 
