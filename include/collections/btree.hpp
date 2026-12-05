@@ -1342,7 +1342,6 @@ namespace collections {
             return const_reverse_iterator(this->begin());
         }
 
-        // TODO: Need to test
         constexpr void clear() noexcept {
             struct node* node = this->root;
             while (node != nullptr) {
