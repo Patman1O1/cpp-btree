@@ -3353,6 +3353,147 @@ namespace collections::btree_testing {
             );
         }
 
+        TEST_F(btree_test, methods__empty) {
+            // It returns `bool`, never throws, and works on a const tree.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const collections::btree<int>&>().empty()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const collections::btree<int>&>().empty()
+                )
+            );
+
+            // Trees built with nothing in them are empty.
+            static_assert(collections::btree<int>().empty());
+
+            static_assert(collections::btree<std::string>().empty());
+
+            static_assert(
+                collections::btree<int>(std::initializer_list<int>{}).empty()
+            );
+
+            static_assert(
+                collections::btree<int>(
+                    std::from_range,
+                    std::views::empty<int>
+                ).empty()
+            );
+
+            // Trees built with something in them aren't.
+            static_assert(!collections::btree<int>{5}.empty());
+
+            static_assert(!collections::btree<int>{5, 3, 8, 1, 4}.empty());
+
+            // One element is enough to make a tree non-empty...
+            static_assert([] {
+                collections::btree<int> tree;
+                const bool empty_before = tree.empty();
+                static_cast<void>(tree.emplace(5));
+                return empty_before && !tree.empty();
+            }());
+
+            // ...and adding a value it already holds keeps it non-empty.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                static_cast<void>(tree.emplace(5));
+                return !tree.empty();
+            }());
+
+            // Clearing a tree empties it, and it can be filled again.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                tree.clear();
+                const bool cleared = tree.empty();
+                static_cast<void>(tree.emplace(7));
+                return cleared && !tree.empty();
+            }());
+
+            // Clearing an empty tree leaves it empty.
+            static_assert([] {
+                collections::btree<int> tree;
+                tree.clear();
+                return tree.empty();
+            }());
+
+            // It agrees with `size()` and with iteration.
+            static_assert([] {
+                collections::btree<int> tree;
+                const bool agrees_when_empty =
+                    tree.empty() == (tree.size() == 0) &&
+                    tree.empty() == (tree.begin() == tree.end());
+                static_cast<void>(tree.emplace(5));
+                static_cast<void>(tree.emplace(3));
+                return agrees_when_empty &&
+                    tree.empty() == (tree.size() == 0) &&
+                    tree.empty() == (tree.begin() == tree.end());
+            }());
+
+            // A copy is empty exactly when the original is.
+            static_assert([] {
+                const collections::btree<int> empty_original;
+                const collections::btree<int> full_original{5, 3, 8};
+                const collections::btree<int> empty_copy(empty_original);
+                const collections::btree<int> full_copy(full_original);
+                return empty_copy.empty() && !full_copy.empty();
+            }());
+
+            // Moving takes the elements, leaving the moved-from tree empty.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8};
+                const collections::btree<int> moved(std::move(original));
+                return !moved.empty() && original.empty();
+            }());
+
+            // Assigning an empty tree or an empty list empties a tree.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int> nothing;
+                tree = nothing;
+                const bool after_copy = tree.empty();
+                tree = {1, 2};
+                const bool refilled = !tree.empty();
+                tree = {};
+                return after_copy && refilled && tree.empty();
+            }());
+
+            // The comparator and allocator don't affect it.
+            static_assert(
+                collections::btree<int, std::greater<int>>(
+                    std::greater<int>()
+                ).empty()
+            );
+
+            static_assert(
+                !collections::btree<int, std::greater<int>>(
+                    {5, 3, 8},
+                    std::greater<int>()
+                ).empty()
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).empty()
+            );
+
+            // Strings work the same way.
+            collections::btree<std::string> words;
+            EXPECT_TRUE(words.empty());
+
+            static_cast<void>(words.emplace("pear"));
+            EXPECT_FALSE(words.empty());
+
+            words.clear();
+            EXPECT_TRUE(words.empty());
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
