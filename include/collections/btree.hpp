@@ -34,7 +34,7 @@ namespace collections {
 
         template<typename Iterator, typename NodeType>
         struct insert_return_type;
-    
+
     private:
         // ── Forward Declarations (Private) ──────────────────────────────────
         struct node;
@@ -72,7 +72,7 @@ namespace collections {
         >;
 
         using node_ator_traits = std::allocator_traits<node_allocator_type>;
-        
+
         // ── `struct node` ───────────────────────────────────────────────────
         struct node {
             // ── Fields ──────────────────────────────────────────────────────
@@ -290,7 +290,89 @@ namespace collections {
             ++this->sz;
             return std::make_pair(node, true);
         }
- 
+
+        // Links `node` in as the left or right child of `parent`, which
+        // must have no child on that side yet. A null `parent` means the
+        // tree is empty and `node` becomes the root. Keeps the cached
+        // minimum, maximum, and size up to date.
+        constexpr void attach_node(
+            struct node* const node,
+            struct node* const parent,
+            const bool as_left
+        ) noexcept {
+            node->parent = parent;
+            node->left = node->right = nullptr;
+
+            if (parent == nullptr) {
+                this->root = this->min = this->max = node;
+            } else if (as_left) {
+                parent->left = node;
+                if (parent == this->min) {
+                    this->min = node;
+                }
+            } else {
+                parent->right = node;
+                if (parent == this->max) {
+                    this->max = node;
+                }
+            }
+
+            ++this->sz;
+        }
+
+        // Inserts `node`, using `hint` to skip the search from the root when
+        // `node` belongs right next to it. Returns `node` if it was
+        // inserted, or the node that already holds an equivalent value.
+        [[nodiscard]]
+        constexpr auto insert_node_at_hint(
+            struct node* const hint,
+            struct node* const node
+        ) -> struct node* {
+            const value_type& value = node->value;
+
+            if (hint == nullptr) {
+                // The hint is `end()`, so `node` belongs there if it comes
+                // after the current maximum.
+                if (this->max != nullptr && this->cmp(this->max->value, value)) {
+                    this->attach_node(node, this->max, false);
+                    return node;
+                }
+            } else if (this->cmp(value, hint->value)) {
+                // `node` comes before `hint`. If it also comes after the
+                // element before `hint`, it belongs between the two.
+                struct node* const before = hint->inorder_predecessor();
+                if (before == nullptr || this->cmp(before->value, value)) {
+                    // Of two neighbours in a binary search tree, at least
+                    // one has a free slot facing the other.
+                    if (!hint->has_left()) {
+                        this->attach_node(node, hint, true);
+                    } else {
+                        this->attach_node(node, before, false);
+                    }
+                    return node;
+                }
+            } else if (this->cmp(hint->value, value)) {
+                // `node` comes after `hint`. If it also comes before the
+                // element after `hint`, it belongs between the two.
+                struct node* const after = hint->inorder_successor();
+                if (after == nullptr || this->cmp(value, after->value)) {
+                    if (!hint->has_right()) {
+                        this->attach_node(node, hint, false);
+                    } else {
+                        this->attach_node(node, after, true);
+                    }
+                    return node;
+                }
+            } else {
+                // `hint` already holds an equivalent value.
+                return hint;
+            }
+
+            // The hint wasn't next to where `node` belongs, so search from
+            // the root like `emplace()` does.
+            return this->insert_node(node).first;
+        }
+
         constexpr void transplant_node(
             struct node* const pos,
             struct node* const node
@@ -342,7 +424,7 @@ namespace collections {
             --this->sz;
             return node;
         }
-        
+
     public:
         // ── iterator ────────────────────────────────────────────────────────
         class iterator {
@@ -357,7 +439,7 @@ namespace collections {
             using size_type = btree::size_type;
 
             using difference_type = btree::difference_type;
-            
+
             using reference = value_type&;
 
             using const_reference = const value_type&;
@@ -461,7 +543,7 @@ namespace collections {
                 --*this;
                 return tmp;
             }
-            
+
             // ── Methods ─────────────────────────────────────────────────────
             [[nodiscard]]
             constexpr auto value() const noexcept -> std::optional<
@@ -492,7 +574,7 @@ namespace collections {
             using size_type = btree::size_type;
 
             using difference_type = btree::difference_type;
-            
+
             using reference = const value_type&;
 
             using const_reference = const value_type&;
@@ -635,7 +717,7 @@ namespace collections {
             using pointer = ator_traits::template rebind_traits<
                 container_node_type
             >::pointer;
-        
+
         private:
             // ── Friends ─────────────────────────────────────────────────────
             friend class btree;
@@ -644,7 +726,7 @@ namespace collections {
             pointer ptr;
 
             std::optional<allocator_type> alloc;
-        
+
         public:
             // ── Constructors ────────────────────────────────────────────────
             // TODO: Need to test
@@ -685,7 +767,7 @@ namespace collections {
             constexpr auto operator=(
                 const node_type&
             ) noexcept -> node_type& = delete;
-            
+
             // TODO: Need to test
             constexpr auto operator=(
                 node_type&& rhs
@@ -902,7 +984,7 @@ namespace collections {
 
         // ── Destructor ──────────────────────────────────────────────────────
         constexpr ~btree() noexcept { this->clear(); }
-        
+
         // ── Overloaded Operators ────────────────────────────────────────────
         constexpr auto operator=(const btree& other) -> btree& {
             // Protect against self-assignment.
@@ -999,7 +1081,7 @@ namespace collections {
                 )
             );
         }
-        
+
         [[nodiscard]]
         constexpr auto empty() const noexcept -> bool {
             return this->root == nullptr;
@@ -1026,20 +1108,32 @@ namespace collections {
 
             return {iterator(result.first, this), result.second};
         }
-       
-        // TODO: Need to implement
-        template<typename... Args>
-        constexpr auto emplace(
-            const_iterator pos,
-            Args&&... args
-        ) -> iterator;
 
-        // TODO: Need to implement
         template<typename... Args>
         constexpr auto emplace_hint(
             const_iterator hint,
             Args&&... args
-        ) -> iterator;
+        ) -> iterator {
+            struct node* const node = this->construct_node(
+                std::in_place,
+                std::forward<Args>(args)...
+            );
+
+            struct node* position = nullptr;
+            try {
+                position = this->insert_node_at_hint(hint.node, node);
+            } catch (...) {
+                this->destroy_node(node);
+                throw;
+            }
+
+            if (position != node) {
+                // An equivalent element was already in the tree.
+                this->destroy_node(node);
+            }
+
+            return iterator(position, this);
+        }
 
 
         // TODO: Need to implement
@@ -1167,7 +1261,7 @@ namespace collections {
         constexpr auto crend() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->begin());
         }
-         
+
         // TODO: Need to test
         constexpr void clear() noexcept {
             struct node* node = this->root;
@@ -1190,11 +1284,11 @@ namespace collections {
                     node = parent;
                 }
             }
-            
+
             this->root = this->min = this->max = nullptr;
             this->sz = 0;
         }
-        
+
         // TODO: Need to implement
         constexpr void swap(btree& other) noexcept(
             std::allocator_traits<allocator_type>::is_always_equal::value &&
@@ -1211,11 +1305,11 @@ namespace collections {
         constexpr void merge(btree&& other);
 
         // TODO: Need to implement
-        template<typename Comp> 
+        template<typename Comp>
         constexpr void merge(btree& other, const Comp comp);
 
         // TODO: Need to implement
-        template<typename Comp> 
+        template<typename Comp>
         constexpr void merge(btree&& other, const Comp comp);
 
         // TODO: Need to implement
@@ -1249,7 +1343,7 @@ namespace collections {
 
         // TODO: Need to implement
         constexpr auto upper_bound(const_reference value) -> iterator;
-        
+
         // TODO: Need to implement
         [[nodiscard]]
         constexpr auto upper_bound(
@@ -1283,7 +1377,7 @@ namespace collections {
         }
     };
 
-    // ── Deduction Guides ──────────────────────────────────────────────────── 
+    // ── Deduction Guides ────────────────────────────────────────────────────
     template<
         std::input_iterator InputIt,
         typename Comp = std::less<std::iter_value_t<InputIt>>,
@@ -1393,7 +1487,7 @@ namespace collections {
         const btree<T, Compare, Allocator>& lhs,
         const btree<T, Compare, Allocator>& rhs
     ) -> bool {
-        return lhs.size() == rhs.size() && 
+        return lhs.size() == rhs.size() &&
         std::equal(lhs.begin(), lhs.end(), rhs.begin());
     }
 
@@ -1428,7 +1522,7 @@ namespace collections {
             }
         );
     }
-   
+
     // ── Functions ───────────────────────────────────────────────────────────
     // TODO: Need to implement
     template<typename T, typename Comp, typename Alloc>
