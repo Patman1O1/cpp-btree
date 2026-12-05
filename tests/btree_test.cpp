@@ -2212,7 +2212,6 @@ namespace collections::btree_testing {
                     original.empty();
             }());
 
-            // The comparator comes from the original either way.
             static_assert([] {
                 collections::btree<int, id_compare, id_allocator<int>> original(
                     {5, 3, 8},
@@ -2239,7 +2238,6 @@ namespace collections::btree_testing {
                 ) == std::vector{8, 5, 4, 3, 1};
             }());
 
-            // Move-only elements work with an equal allocator...
             collections::btree<std::unique_ptr<int>> same;
             static_cast<void>(same.emplace(std::make_unique<int>(1)));
             static_cast<void>(same.emplace(std::make_unique<int>(2)));
@@ -2251,7 +2249,6 @@ namespace collections::btree_testing {
 
             EXPECT_EQ(from_same.size(), 2);
 
-            // ...and with a different one, where each element is moved.
             using pointer_tree = collections::btree<
                 std::unique_ptr<int>,
                 std::less<std::unique_ptr<int>>,
@@ -2292,8 +2289,11 @@ namespace collections::btree_testing {
                     collections::btree<std::string>
                 >
             );
-            
-            SUCCEED();
+
+            const auto tree = collections::btree<int>({1, 2, 3, 4, 5});
+            EXPECT_NO_THROW(tree.~btree());
+            EXPECT_TRUE(tree.empty());
+            EXPECT_EQ(tree.size(), 0);
         }
 
         // ── Operator Tests ──────────────────────────────────────────────────
