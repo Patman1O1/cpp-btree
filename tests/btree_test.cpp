@@ -34,6 +34,8 @@ namespace collections::btree_testing {
 
         class const_iterator_test : public ::testing::Test {};
 
+        class node_type_test : public ::testing::Test {};
+
         // ── `struct id_compare` Definition ──────────────────────────────────
         // A comparator with state, so a test can tell which instance a
         // btree is holding.
@@ -244,13 +246,15 @@ namespace collections::btree_testing {
         };
 
         // ── Aliases ─────────────────────────────────────────────────────────
-        // A tree of `int`s and its iterators, which the iterator tests use
-        // throughout.
+        // A tree of `int`s and its iterator and node types, which the tests
+        // for those types use throughout.
         using int_tree = collections::btree<int>;
 
         using int_iterator = int_tree::iterator;
 
         using int_const_iterator = int_tree::const_iterator;
+
+        using int_node_type = int_tree::node_type;
 
         // ── Functions ───────────────────────────────────────────────────────
         // Collects a btree's elements in iteration order.
@@ -8226,12 +8230,485 @@ namespace collections::btree_testing {
 
     // ── node_type Tests ─────────────────────────────────────────────────────
     namespace node_type {
+        // ── Trait Tests ─────────────────────────────────────────────────────
+        TEST_F(node_type_test, traits) {
+            // It holds the tree's elements, and gives write access to them:
+            // once a node is out of the tree, changing its value can't break
+            // the tree's ordering.
+            static_assert(
+                std::is_same_v<int_node_type::value_type, int>
+            );
+
+            static_assert(
+                std::is_same_v<
+                    collections::btree<std::string>::node_type::value_type,
+                    std::string
+                >
+            );
+
+            static_assert(
+                std::is_same_v<int_node_type::reference, int&>
+            );
+
+            // Each kind of tree has its own node type.
+            static_assert(
+                !std::is_same_v<
+                    int_node_type,
+                    collections::btree<int, std::greater<int>>::node_type
+                >
+            );
+
+            static_assert(
+                !std::is_same_v<
+                    int_node_type,
+                    collections::btree<long>::node_type
+                >
+            );
+
+            // It owns its node, so it can be moved but not copied, like
+            // `std::unique_ptr`.
+            static_assert(std::is_nothrow_move_constructible_v<int_node_type>);
+
+            static_assert(std::is_nothrow_move_assignable_v<int_node_type>);
+
+            static_assert(!std::is_copy_constructible_v<int_node_type>);
+
+            static_assert(!std::is_copy_assignable_v<int_node_type>);
+
+            static_assert(!std::is_trivially_copyable_v<int_node_type>);
+
+            static_assert(std::movable<int_node_type>);
+
+            SUCCEED();
+        }
+
         // ── Constructor Tests ───────────────────────────────────────────────
+        TEST_F(node_type_test, constructors__default) {
+            static_assert(std::is_default_constructible_v<int_node_type>);
+
+            static_assert(
+                std::is_default_constructible_v<
+                    collections::btree<std::string>::node_type
+                >
+            );
+
+            static_assert(
+                std::is_nothrow_default_constructible_v<int_node_type>
+            );
+
+            static_assert(
+                !std::is_trivially_default_constructible_v<int_node_type>
+            );
+
+            // A default-constructed handle is empty in every way it can be
+            // asked.
+            static_assert(int_node_type().empty());
+
+            static_assert(!int_node_type());
+
+            static_assert(!int_node_type().value().has_value());
+
+            // Two empty handles compare equal.
+            static_assert(int_node_type() == int_node_type());
+
+            static_assert(!(int_node_type() != int_node_type()));
+
+            // A tree whose allocator has no default constructor can still
+            // make an empty handle, since it doesn't hold an allocator yet.
+            static_assert(
+                std::is_nothrow_default_constructible_v<
+                    collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >::node_type
+                >
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, constructors__copy) {
+            // Copying would leave two handles owning one node.
+            static_assert(!std::is_copy_constructible_v<int_node_type>);
+
+            static_assert(
+                !std::is_copy_constructible_v<
+                    collections::btree<std::string>::node_type
+                >
+            );
+
+            static_assert(
+                !std::is_constructible_v<int_node_type, int_node_type&>
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, constructors__move) {
+            static_assert(std::is_move_constructible_v<int_node_type>);
+
+            static_assert(
+                std::is_move_constructible_v<
+                    collections::btree<std::string>::node_type
+                >
+            );
+
+            static_assert(
+                std::is_nothrow_move_constructible_v<int_node_type>
+            );
+
+            static_assert(
+                !std::is_trivially_move_constructible_v<int_node_type>
+            );
+
+            // Moving an empty handle gives an empty handle, and leaves the
+            // original empty.
+            static_assert([] {
+                int_node_type original;
+                const int_node_type moved(std::move(original));
+                return moved.empty() &&
+                    !moved &&
+                    !moved.value().has_value() &&
+                    original.empty();
+            }());
+
+            SUCCEED();
+        }
 
         // ── Destructor Tests ────────────────────────────────────────────────
+        TEST_F(node_type_test, destructor) {
+            static_assert(std::is_destructible_v<int_node_type>);
+
+            static_assert(std::is_nothrow_destructible_v<int_node_type>);
+
+            // It gives back its node, so it isn't trivial.
+            static_assert(!std::is_trivially_destructible_v<int_node_type>);
+
+            static_assert(
+                !std::is_trivially_destructible_v<
+                    collections::btree<std::string>::node_type
+                >
+            );
+
+            // Destroying an empty handle does nothing, including at compile
+            // time.
+            static_assert([] {
+                {
+                    const int_node_type handle;
+                }
+                return true;
+            }());
+
+            SUCCEED();
+        }
 
         // ── Operator Tests ──────────────────────────────────────────────────
+        TEST_F(node_type_test, operators__copy_assign) {
+            static_assert(!std::is_copy_assignable_v<int_node_type>);
+
+            static_assert(
+                !std::is_copy_assignable_v<
+                    collections::btree<std::string>::node_type
+                >
+            );
+
+            static_assert(
+                !std::is_assignable_v<int_node_type&, int_node_type&>
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, operators__move_assign) {
+            static_assert(std::is_move_assignable_v<int_node_type>);
+
+            static_assert(std::is_nothrow_move_assignable_v<int_node_type>);
+
+            static_assert(!std::is_trivially_move_assignable_v<int_node_type>);
+
+            // Assignment returns a reference to the handle assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_node_type&>() =
+                        std::declval<int_node_type&&>()
+                    ),
+                    int_node_type&
+                >
+            );
+
+            static_assert([] {
+                int_node_type handle;
+                int_node_type other;
+                return &(handle = std::move(other)) == &handle;
+            }());
+
+            // Assigning an empty handle leaves both empty.
+            static_assert([] {
+                int_node_type handle;
+                int_node_type other;
+                handle = std::move(other);
+                return handle.empty() && other.empty();
+            }());
+
+            // Moving a handle into itself leaves it as it was.
+            static_assert([] {
+                int_node_type handle;
+                int_node_type& self = handle;
+                handle = std::move(self);
+                return handle.empty();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, operators__equality) {
+            // `==` and `!=` give `bool` and never throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_node_type&>() ==
+                        std::declval<const int_node_type&>()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_node_type&>() !=
+                        std::declval<const int_node_type&>()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_node_type&>() ==
+                    std::declval<const int_node_type&>()
+                )
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_node_type&>() !=
+                    std::declval<const int_node_type&>()
+                )
+            );
+
+            // Empty handles are equal to each other, and to themselves.
+            static_assert([] {
+                const int_node_type first;
+                const int_node_type second;
+                return first == second &&
+                    !(first != second) &&
+                    first == first &&
+                    !(first != first);
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, operators__bool) {
+            // It's `explicit`, so a handle can be tested in an `if` but
+            // doesn't silently turn into a number or a `bool` argument.
+            static_assert(std::is_constructible_v<bool, int_node_type>);
+
+            static_assert(!std::is_convertible_v<int_node_type, bool>);
+
+            static_assert(
+                noexcept(
+                    static_cast<bool>(std::declval<const int_node_type&>())
+                )
+            );
+
+            // An empty handle is false, and agrees with `empty()`.
+            static_assert([] {
+                const int_node_type handle;
+                bool tested = true;
+                if (handle) {
+                    tested = false;
+                }
+                return tested &&
+                    !static_cast<bool>(handle) &&
+                    static_cast<bool>(handle) == !handle.empty();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, operators__dereference) {
+            // It gives write access to the value, and never throws. (Only a
+            // handle holding a node may be dereferenced.)
+            static_assert(
+                std::is_same_v<
+                    decltype(*std::declval<const int_node_type&>()),
+                    int_node_type::reference
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        *std::declval<
+                            const collections::btree<std::string>::node_type&
+                        >()
+                    ),
+                    std::string&
+                >
+            );
+
+            static_assert(noexcept(*std::declval<const int_node_type&>()));
+
+            SUCCEED();
+        }
 
         // ── Method Tests ────────────────────────────────────────────────────
+        TEST_F(node_type_test, methods__empty) {
+            // It returns `bool`, never throws, and works on a const handle.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_node_type&>().empty()),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_node_type&>().empty())
+            );
+
+            // A default-constructed or moved-from handle is empty.
+            static_assert(int_node_type().empty());
+
+            static_assert([] {
+                int_node_type original;
+                const int_node_type moved(std::move(original));
+                return original.empty() && moved.empty();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, methods__value) {
+            // It returns an optional, writable reference to the value and
+            // never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_node_type&>().value()),
+                    std::optional<std::reference_wrapper<int>>
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_node_type&>().value())
+            );
+
+            // An empty handle has no value.
+            static_assert(!int_node_type().value().has_value());
+
+            static_assert([] {
+                int_node_type original;
+                const int_node_type moved(std::move(original));
+                return !original.value().has_value() &&
+                    !moved.value().has_value();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(node_type_test, methods__swap) {
+            // It returns nothing and works through `std::swap` too.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_node_type&>().swap(
+                            std::declval<int_node_type&>()
+                        )
+                    ),
+                    void
+                >
+            );
+
+            static_assert(std::is_swappable_v<int_node_type>);
+
+            // It can't throw when the allocators are always equal or follow
+            // the nodes when swapped...
+            static_assert(
+                noexcept(
+                    std::declval<int_node_type&>().swap(
+                        std::declval<int_node_type&>()
+                    )
+                )
+            );
+
+            static_assert(
+                std::is_nothrow_swappable_v<
+                    collections::btree<
+                        int,
+                        std::less<int>,
+                        propagating_allocator<int>
+                    >::node_type
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<
+                        collections::btree<
+                            int,
+                            std::less<int>,
+                            propagating_allocator<int>
+                        >::node_type&
+                    >().swap(
+                        std::declval<
+                            collections::btree<
+                                int,
+                                std::less<int>,
+                                propagating_allocator<int>
+                            >::node_type&
+                        >()
+                    )
+                )
+            );
+
+            // ...but isn't promised when they may differ and stay put.
+            static_assert(
+                !noexcept(
+                    std::declval<
+                        collections::btree<
+                            int,
+                            std::less<int>,
+                            id_allocator<int>
+                        >::node_type&
+                    >().swap(
+                        std::declval<
+                            collections::btree<
+                                int,
+                                std::less<int>,
+                                id_allocator<int>
+                            >::node_type&
+                        >()
+                    )
+                )
+            );
+
+            // Swapping empty handles leaves both empty, whichever way it's
+            // done.
+            static_assert([] {
+                int_node_type first;
+                int_node_type second;
+                first.swap(second);
+                const bool after_member = first.empty() && second.empty();
+                using std::swap;
+                swap(first, second);
+                first.swap(first);
+                return after_member && first.empty() && second.empty();
+            }());
+
+            SUCCEED();
+        }
     } // namespace node_type
 } // namespace collections::btree_testing
