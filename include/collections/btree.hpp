@@ -1394,19 +1394,55 @@ namespace collections {
             return node_type(this->extract_node(position.node), this->alloc);
         }
 
-        // TODO: Need to implement
-        constexpr void merge(btree& other);
+        template<typename C2>
+        constexpr void merge(btree<value_type, C2, Allocator>& other) {
+            if constexpr (std::same_as<C2, compare_type>) {
+                if (this == std::addressof(other)) [[unlikely]] {
+                    return;
+                }
+            }
 
-        // TODO: Need to implement
-        constexpr void merge(btree&& other);
+            struct node* node = other.min;
+            while (node != nullptr) {
+                // Find the next node first: `extract_node()` relinks
+                // `source`, but never moves or frees any other node.
+                struct node* const next = node->inorder_successor();
 
-        // TODO: Need to implement
-        template<typename Comp>
-        constexpr void merge(btree& other, const Comp comp);
+                // Find where `node` belongs here before unlinking it, so an
+                // element with an equivalent value stays in `source`.
+                struct node* parent = nullptr;
+                bool as_left = false;
+                bool duplicate = false;
+                for (struct node* current = this->root; current != nullptr;) {
+                    parent = current;
+                    if (this->cmp(node->value, current->value)) {
+                        as_left = true;
+                        current = current->left;
+                    } else if (this->cmp(current->value, node->value)) {
+                        as_left = false;
+                        current = current->right;
+                    } else {
+                        duplicate = true;
+                        break;
+                    }
+                }
 
-        // TODO: Need to implement
-        template<typename Comp>
-        constexpr void merge(btree&& other, const Comp comp);
+                if (!duplicate) {
+                    this->attach_node(
+                        other.extract_node(node),
+                        parent,
+                        as_left
+                    );
+                }
+
+                node = next;
+            }
+        }
+
+        template<typename C2>
+        constexpr void merge(btree<value_type, C2, Allocator>&& other) {
+            this->merge(other);
+        }
 
         // TODO: Need to implement
         [[nodiscard]]
