@@ -3029,6 +3029,149 @@ namespace collections::btree_testing {
             EXPECT_EQ(words.size(), 3);
         }
 
+        TEST_F(btree_test, methods__size) {
+            // It returns the tree's `size_type`, never throws, and works on a
+            // const tree.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const collections::btree<int>&>().size()
+                    ),
+                    collections::btree<int>::size_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    collections::btree<int>::size_type,
+                    std::size_t
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<const collections::btree<int>&>().size())
+            );
+
+            // An empty tree has size 0.
+            static_assert(collections::btree<int>().size() == 0);
+
+            static_assert(collections::btree<std::string>().size() == 0);
+
+            // Each new value adds one...
+            static_assert([] {
+                collections::btree<int> tree;
+                bool counted = true;
+                int expected = 0;
+                for (const int value : {5, 3, 8, 1, 4}) {
+                    static_cast<void>(tree.emplace(value));
+                    ++expected;
+                    counted = counted &&
+                        tree.size() == static_cast<std::size_t>(expected);
+                }
+                return counted;
+            }());
+
+            // ...but a value the tree already holds doesn't.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                static_cast<void>(tree.emplace(5));
+                static_cast<void>(tree.emplace(3));
+                static_cast<void>(tree.emplace(8));
+                return tree.size() == 3;
+            }());
+
+            static_assert(
+                collections::btree<int>({2, 1, 2, 3, 1, 3}).size() == 3
+            );
+
+            // It matches the number of elements iteration visits.
+            static_assert([] {
+                const collections::btree<int> tree{5, 3, 8, 1, 4, 9, 2};
+                return tree.size() ==
+                    static_cast<std::size_t>(
+                        std::distance(tree.begin(), tree.end())
+                    );
+            }());
+
+            // It agrees with `empty()`.
+            static_assert([] {
+                collections::btree<int> tree;
+                const bool empty_at_start = tree.empty() && tree.size() == 0;
+                static_cast<void>(tree.emplace(1));
+                return empty_at_start && !tree.empty() && tree.size() == 1;
+            }());
+
+            // Clearing the tree sets it back to 0, and it counts up again
+            // afterwards.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                tree.clear();
+                const bool cleared = tree.size() == 0;
+                static_cast<void>(tree.emplace(7));
+                return cleared && tree.size() == 1;
+            }());
+
+            // Copies have the same size; moves carry the size over and leave
+            // 0 behind.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8, 1, 4};
+                const collections::btree<int> copy(original);
+                const collections::btree<int> moved(std::move(original));
+                return copy.size() == 5 &&
+                    moved.size() == 5 &&
+                    original.size() == 0;
+            }());
+
+            // Assignment replaces the size rather than adding to it.
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9, 10};
+                const collections::btree<int> other{5, 3, 8};
+                tree = other;
+                const bool after_copy = tree.size() == 3;
+                tree = {7};
+                return after_copy && tree.size() == 1;
+            }());
+
+            // The comparator decides which values count as the same.
+            static_assert(
+                collections::btree<int, std::greater<int>>(
+                    {5, 3, 8, 1, 4},
+                    std::greater<int>()
+                ).size() == 5
+            );
+
+            // A larger tree counts every element.
+            static_assert([] {
+                collections::btree<int> tree;
+                for (int i = 0; i < 100; ++i) {
+                    // 37 and 100 share no factors, so this visits every
+                    // value from 0 to 99 once, in a scrambled order.
+                    static_cast<void>(tree.emplace((i * 37) % 100));
+                }
+                return tree.size() == 100;
+            }());
+
+            // It never goes past `max_size()`.
+            static_assert([] {
+                const collections::btree<int> tree{5, 3, 8};
+                return tree.size() <= tree.max_size();
+            }());
+
+            // Strings are counted the same way.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+
+            EXPECT_EQ(words.size(), 3);
+
+            static_cast<void>(words.emplace("apple"));
+            EXPECT_EQ(words.size(), 3);
+
+            static_cast<void>(words.emplace("kiwi"));
+            EXPECT_EQ(words.size(), 4);
+
+            words.clear();
+            EXPECT_EQ(words.size(), 0);
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
