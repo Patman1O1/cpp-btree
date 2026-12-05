@@ -920,7 +920,6 @@ namespace collections {
         }
 
         // ── Destructor ──────────────────────────────────────────────────────
-        // TODO: Need to test
         constexpr ~btree() noexcept { this->clear(); }
         
         // ── Overloaded Operators ────────────────────────────────────────────
