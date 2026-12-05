@@ -1,4 +1,5 @@
 // ISO C Includes
+#include <cstddef>
 
 // ISO C++ Includes
 #include <functional>
@@ -1855,6 +1856,94 @@ namespace collections::btree_testing {
                     collections::btree<std::string>
                 >
             );
+
+            // Copying an empty tree gives an empty tree.
+            static_assert([] {
+                const collections::btree<int> original;
+                const collections::btree<int> copy(original);
+                return copy.empty() && !copy.minimum().has_value();
+            }());
+
+            // The copy has the same elements, in the same order.
+            static_assert([] {
+                const collections::btree<int> original{5, 3, 8, 1, 4};
+                const collections::btree<int> copy(original);
+                return copy.size() == 5 &&
+                    to_vector(copy) == std::vector{1, 3, 4, 5, 8} &&
+                    copy.minimum()->get() == 1 &&
+                    copy.maximum()->get() == 8;
+            }());
+
+            // The copy owns its own nodes...
+            static_assert([] {
+                const collections::btree<int> original{5, 3, 8, 1, 4};
+                const collections::btree<int> copy(original);
+                return &*copy.begin() != &*original.begin();
+            }());
+
+            // ...so changing one doesn't change the other.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8};
+                collections::btree<int> copy(original);
+                static_cast<void>(copy.emplace(1));
+                static_cast<void>(original.emplace(9));
+                return to_vector(original) == std::vector{3, 5, 8, 9} &&
+                    to_vector(copy) == std::vector{1, 3, 5, 8};
+            }());
+
+            // The comparator is copied.
+            static_assert([] {
+                const collections::btree<int, id_compare> original(
+                    {5, 3, 8},
+                    id_compare{42}
+                );
+                return collections::btree<int, id_compare>(
+                    original
+                ).comp().id == 42;
+            }());
+
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> original(
+                    {5, 3, 8, 1, 4},
+                    std::greater<int>()
+                );
+                return to_vector(
+                    collections::btree<int, std::greater<int>>(original)
+                ) == std::vector{8, 5, 4, 3, 1};
+            }());
+
+            // The allocator is copied (through
+            // `select_on_container_copy_construction`).
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > original({5, 3, 8}, id_allocator<int>(7));
+                return collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                >(original).get_allocator() == id_allocator<int>(7);
+            }());
+
+            // Strings are copied, not moved out of the original.
+            const collections::btree<std::string> original{
+                "pear",
+                "apple",
+                "fig"
+            };
+            const collections::btree<std::string> copy(original);
+
+            EXPECT_EQ(
+                to_vector(copy),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_EQ(
+                to_vector(original),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
         }
 
         TEST_F(btree_test, constructors__move) {
@@ -1876,6 +1965,313 @@ namespace collections::btree_testing {
                 !std::is_trivially_move_constructible_v<
                     collections::btree<std::string>
                 >
+            );
+
+            static_assert(
+                std::is_nothrow_move_constructible_v<collections::btree<int>>
+            );
+
+            static_assert(
+                std::is_nothrow_move_constructible_v<
+                    collections::btree<std::string>
+                >
+            );
+
+            // Moving an empty tree gives an empty tree.
+            static_assert([] {
+                collections::btree<int> original;
+                const collections::btree<int> moved(std::move(original));
+                return moved.empty() && original.empty();
+            }());
+
+            // The new tree has the elements, and the old one is left empty.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8, 1, 4};
+                const collections::btree<int> moved(std::move(original));
+                return moved.size() == 5 &&
+                    to_vector(moved) == std::vector{1, 3, 4, 5, 8} &&
+                    moved.minimum()->get() == 1 &&
+                    moved.maximum()->get() == 8 &&
+                    original.empty() &&
+                    original.size() == 0 &&
+                    !original.minimum().has_value();
+            }());
+
+            // The nodes themselves are taken over, not copied.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8, 1, 4};
+                const int* const first = &*original.begin();
+                const collections::btree<int> moved(std::move(original));
+                return &*moved.begin() == first;
+            }());
+
+            // The moved-from tree can still be used.
+            static_assert([] {
+                collections::btree<int> original{5, 3, 8};
+                const collections::btree<int> moved(std::move(original));
+                static_cast<void>(original.emplace(1));
+                return to_vector(original) == std::vector{1} &&
+                    to_vector(moved) == std::vector{3, 5, 8};
+            }());
+
+            // The comparator and allocator move with the elements.
+            static_assert([] {
+                collections::btree<int, id_compare, id_allocator<int>> original(
+                    {5, 3, 8},
+                    id_compare{42},
+                    id_allocator<int>(7)
+                );
+                const collections::btree<
+                    int,
+                    id_compare,
+                    id_allocator<int>
+                > moved(std::move(original));
+                return moved.comp().id == 42 &&
+                    moved.get_allocator() == id_allocator<int>(7);
+            }());
+
+            // Move-only elements work.
+            collections::btree<std::unique_ptr<int>> pointers;
+            static_cast<void>(pointers.emplace(std::make_unique<int>(1)));
+            static_cast<void>(pointers.emplace(std::make_unique<int>(2)));
+
+            const collections::btree<std::unique_ptr<int>> moved(
+                std::move(pointers)
+            );
+
+            EXPECT_EQ(moved.size(), 2);
+            EXPECT_TRUE(pointers.empty());
+        }
+
+        TEST_F(btree_test, constructors__copy_with_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    const collections::btree<int>&,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    const collections::btree<std::string>&,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            // Deduction uses only the tree, not the allocator argument.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        collections::btree(
+                            std::declval<const collections::btree<int>&>(),
+                            std::allocator<int>()
+                        )
+                    ),
+                    collections::btree<int>
+                >
+            );
+
+            // Copying an empty tree gives an empty tree.
+            static_assert([] {
+                const collections::btree<int> original;
+                return collections::btree<int>(
+                    original,
+                    std::allocator<int>()
+                ).empty();
+            }());
+
+            // The copy has the same elements, in the same order, in nodes of
+            // its own.
+            static_assert([] {
+                const collections::btree<int> original{5, 3, 8, 1, 4};
+                const collections::btree<int> copy(
+                    original,
+                    std::allocator<int>()
+                );
+                return to_vector(copy) == std::vector{1, 3, 4, 5, 8} &&
+                    copy.minimum()->get() == 1 &&
+                    copy.maximum()->get() == 8 &&
+                    &*copy.begin() != &*original.begin() &&
+                    to_vector(original) == std::vector{1, 3, 4, 5, 8};
+            }());
+
+            // The allocator passed in is used; the comparator is copied.
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    id_compare,
+                    id_allocator<int>
+                > original({5, 3, 8}, id_compare{42}, id_allocator<int>(7));
+                const collections::btree<
+                    int,
+                    id_compare,
+                    id_allocator<int>
+                > copy(original, id_allocator<int>(8));
+                return copy.get_allocator() == id_allocator<int>(8) &&
+                    copy.comp().id == 42 &&
+                    original.get_allocator() == id_allocator<int>(7) &&
+                    to_vector(copy) == std::vector{3, 5, 8};
+            }());
+
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> original(
+                    {5, 3, 8, 1, 4},
+                    std::greater<int>()
+                );
+                return to_vector(
+                    collections::btree<int, std::greater<int>>(
+                        original,
+                        std::allocator<int>()
+                    )
+                ) == std::vector{8, 5, 4, 3, 1};
+            }());
+
+            // Strings are copied, not moved out of the original.
+            const collections::btree<std::string> original{
+                "pear",
+                "apple",
+                "fig"
+            };
+            const collections::btree<std::string> copy(
+                original,
+                std::allocator<std::string>()
+            );
+
+            EXPECT_EQ(
+                to_vector(copy),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_EQ(
+                to_vector(original),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+        }
+
+        TEST_F(btree_test, constructors__move_with_alloc) {
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<int>,
+                    collections::btree<int>&&,
+                    const std::allocator<int>&
+                >
+            );
+
+            static_assert(
+                std::is_constructible_v<
+                    collections::btree<std::string>,
+                    collections::btree<std::string>&&,
+                    const std::allocator<std::string>&
+                >
+            );
+
+            // Moving an empty tree gives an empty tree.
+            static_assert([] {
+                collections::btree<int> original;
+                return collections::btree<int>(
+                    std::move(original),
+                    std::allocator<int>()
+                ).empty();
+            }());
+
+            // With an equal allocator, the nodes are taken over.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>>
+                    original({5, 3, 8, 1, 4}, id_allocator<int>(7));
+                const int* const first = &*original.begin();
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > moved(std::move(original), id_allocator<int>(7));
+                return to_vector(moved) == std::vector{1, 3, 4, 5, 8} &&
+                    moved.minimum()->get() == 1 &&
+                    moved.maximum()->get() == 8 &&
+                    &*moved.begin() == first &&
+                    original.empty();
+            }());
+
+            // With a different allocator, the elements go into new nodes
+            // from the new allocator.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>>
+                    original({5, 3, 8, 1, 4}, id_allocator<int>(7));
+                const int* const first = &*original.begin();
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > moved(std::move(original), id_allocator<int>(8));
+                return to_vector(moved) == std::vector{1, 3, 4, 5, 8} &&
+                    moved.minimum()->get() == 1 &&
+                    moved.maximum()->get() == 8 &&
+                    moved.get_allocator() == id_allocator<int>(8) &&
+                    &*moved.begin() != first &&
+                    original.empty();
+            }());
+
+            // The comparator comes from the original either way.
+            static_assert([] {
+                collections::btree<int, id_compare, id_allocator<int>> original(
+                    {5, 3, 8},
+                    id_compare{42},
+                    id_allocator<int>(7)
+                );
+                return collections::btree<
+                    int,
+                    id_compare,
+                    id_allocator<int>
+                >(std::move(original), id_allocator<int>(8)).comp().id == 42;
+            }());
+
+            static_assert([] {
+                collections::btree<int, std::greater<int>> original(
+                    {5, 3, 8, 1, 4},
+                    std::greater<int>()
+                );
+                return to_vector(
+                    collections::btree<int, std::greater<int>>(
+                        std::move(original),
+                        std::allocator<int>()
+                    )
+                ) == std::vector{8, 5, 4, 3, 1};
+            }());
+
+            // Move-only elements work with an equal allocator...
+            collections::btree<std::unique_ptr<int>> same;
+            static_cast<void>(same.emplace(std::make_unique<int>(1)));
+            static_cast<void>(same.emplace(std::make_unique<int>(2)));
+
+            const collections::btree<std::unique_ptr<int>> from_same(
+                std::move(same),
+                std::allocator<std::unique_ptr<int>>()
+            );
+
+            EXPECT_EQ(from_same.size(), 2);
+
+            // ...and with a different one, where each element is moved.
+            using pointer_tree = collections::btree<
+                std::unique_ptr<int>,
+                std::less<std::unique_ptr<int>>,
+                id_allocator<std::unique_ptr<int>>
+            >;
+
+            pointer_tree different(id_allocator<std::unique_ptr<int>>(7));
+            static_cast<void>(different.emplace(std::make_unique<int>(1)));
+            static_cast<void>(different.emplace(std::make_unique<int>(2)));
+
+            const pointer_tree from_different(
+                std::move(different),
+                id_allocator<std::unique_ptr<int>>(8)
+            );
+
+            EXPECT_EQ(from_different.size(), 2);
+            EXPECT_TRUE(different.empty());
+            EXPECT_EQ(
+                from_different.get_allocator(),
+                id_allocator<std::unique_ptr<int>>(8)
             );
         }
 
