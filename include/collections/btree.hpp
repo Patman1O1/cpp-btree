@@ -875,28 +875,48 @@ namespace collections {
                 alloc
         ) {}
 
-        // TODO: Need to implement
-        constexpr btree(const btree& other);
+        constexpr btree(
+            const btree& other
+        ) : btree(
+            other,
+            ator_traits::select_on_container_copy_construction(
+                other.get_allocator()
+            )
+        ) {}
 
-        // TODO: Need to implement
-        constexpr btree(btree&& other) noexcept;
+        constexpr btree(
+            btree&& other
+        ) noexcept : root(std::exchange(other.root, nullptr)),
+                     min(std::exchange(other.min, nullptr)),
+                     max(std::exchange(other.max, nullptr)),
+                     sz(std::exchange(other.sz, 0)),
+                     alloc(std::move(other.alloc)),
+                     cmp(std::move(other.cmp)) {}
 
-        // TODO: Need to implement
         constexpr btree(
             const btree& other,
             const std::type_identity_t<allocator_type>& alloc
-        ) : btree(alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
+        ) : btree(other.cmp, alloc) {
+            for (const value_type& value : other) {
+                static_cast<void>(this->emplace(value));
+            }
         }
 
-        // TODO: Need to implement
         constexpr btree(
             btree&& other,
             const std::type_identity_t<allocator_type>& alloc
-        ) : btree(alloc) {
-            std::println(stderr, "Not implemented");
-            std::terminate();
+        ) : btree(other.cmp, alloc) {
+            if (this->alloc == other.alloc) {
+                this->root = std::exchange(other.root, nullptr);
+                this->min = std::exchange(other.min, nullptr);
+                this->max = std::exchange(other.max, nullptr);
+                this->sz = std::exchange(other.sz, 0);
+            } else {
+                for (value_type& value : other) {
+                    static_cast<void>(this->emplace(std::move(value)));
+                }
+                other.clear();
+            }
         }
 
         // ── Destructor ──────────────────────────────────────────────────────
@@ -905,7 +925,13 @@ namespace collections {
         
         // ── Overloaded Operators ────────────────────────────────────────────
         // TODO: Need to implement
-        constexpr auto operator=(const btree& rhs) -> btree&;
+        constexpr auto operator=(const btree& rhs) -> btree& {
+            this->clear();
+
+            for (auto it = rhs.cbegin(); it != rhs.cend(); ++it) {
+
+            }
+        }
 
         // TODO: Need to implement
         constexpr auto operator=(btree&& rhs) noexcept(
