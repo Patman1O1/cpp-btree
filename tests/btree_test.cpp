@@ -7501,6 +7501,649 @@ namespace collections::btree_testing {
             );
         }
 
+        TEST_F(btree_test, methods__begin) {
+            // A tree gives a mutable kind of iterator, and a `const` tree a
+            // read-only one. Neither call can throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().begin()),
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().begin()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().begin())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().begin())
+            );
+
+            // In an empty tree, it's the end.
+            static_assert([] {
+                int_tree tree;
+                const int_tree& view = tree;
+                return tree.begin() == tree.end() &&
+                    view.begin() == view.end() &&
+                    !tree.begin().has_value();
+            }());
+
+            // Otherwise it points at the smallest element, the same one
+            // `minimum()` gives, whichever way the tree is viewed.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return *tree.begin() == 3 &&
+                    &*tree.begin() == &tree.minimum()->get() &&
+                    &*view.begin() == &*tree.begin() &&
+                    tree.begin() == int_iterator(tree);
+            }());
+
+            // Walking from it to the end visits every element in order,
+            // whatever shape the tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    const int_tree& view = tree;
+                    std::vector<int> seen;
+                    for (auto it = tree.begin(); it != tree.end(); ++it) {
+                        seen.push_back(*it);
+                    }
+                    std::vector<int> seen_const;
+                    for (auto it = view.begin(); it != view.end(); ++it) {
+                        seen_const.push_back(*it);
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7} ||
+                        seen_const != seen) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // It follows the smallest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(3));
+                const bool after_smaller = *tree.begin() == 3;
+                static_cast<void>(tree.insert(8));
+                const bool after_larger = *tree.begin() == 3;
+                static_cast<void>(tree.erase(tree.begin()));
+                const bool after_erase = *tree.begin() == 5;
+                tree.clear();
+                return after_smaller &&
+                    after_larger &&
+                    after_erase &&
+                    tree.begin() == tree.end();
+            }());
+
+            // The tree's comparator decides which element comes first.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                return *tree.begin() == 8;
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+
+            EXPECT_EQ(*words.begin(), "apple");
+            EXPECT_EQ(*std::as_const(words).begin(), "apple");
+        }
+
+        TEST_F(btree_test, methods__cbegin) {
+            // It always gives a read-only iterator, even on a tree that
+            // isn't `const`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().cbegin()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().cbegin()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().cbegin())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().cbegin())
+            );
+
+            // It points where `begin()` does.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return tree.cbegin() == tree.begin() &&
+                    tree.cbegin() == view.begin() &&
+                    *tree.cbegin() == 3 &&
+                    &*tree.cbegin() == &tree.minimum()->get();
+            }());
+
+            // In an empty tree, it's the end.
+            static_assert([] {
+                const int_tree tree;
+                return tree.cbegin() == tree.cend();
+            }());
+
+            // Walking from it to the end visits every element in order,
+            // whatever shape the tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    std::vector<int> seen;
+                    for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
+                        seen.push_back(*it);
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // It follows the smallest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(3));
+                const bool after_insert = *tree.cbegin() == 3;
+                static_cast<void>(tree.erase(tree.cbegin()));
+                return after_insert && *tree.cbegin() == 5;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(btree_test, methods__end) {
+            // A tree gives a mutable kind of iterator, and a `const` tree a
+            // read-only one. Neither call can throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().end()),
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().end()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().end())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().end())
+            );
+
+            // It doesn't point at an element.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return !tree.end().has_value() &&
+                    !view.end().has_value() &&
+                    tree.end() == view.end();
+            }());
+
+            // It's one past the last element: walking there from the start
+            // takes as many steps as the tree has elements, and stepping
+            // back from it gives the largest element.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    const int_tree& view = tree;
+                    auto last = tree.end();
+                    --last;
+                    auto const_last = view.end();
+                    --const_last;
+                    if (std::distance(tree.begin(), tree.end()) != 7 ||
+                        *last != 7 ||
+                        &*last != &tree.maximum()->get() ||
+                        &*const_last != &*last ||
+                        std::next(last) != tree.end()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // In an empty tree, it's also the start.
+            static_assert([] {
+                int_tree tree;
+                const int_tree& view = tree;
+                return tree.end() == tree.begin() &&
+                    view.end() == view.begin();
+            }());
+
+            // It stays the end as the tree changes, and steps back to
+            // whatever the largest element is by then.
+            static_assert([] {
+                int_tree tree{5};
+                const auto end = tree.end();
+                static_cast<void>(tree.insert(9));
+                static_cast<void>(tree.insert(1));
+                const bool still_end = end == tree.end();
+                auto last = end;
+                --last;
+                return still_end && *last == 9;
+            }());
+
+            // The tree's comparator decides which element is last.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                auto last = tree.end();
+                --last;
+                return *last == 3;
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+
+            EXPECT_EQ(*std::prev(words.end()), "pear");
+            EXPECT_EQ(std::distance(words.begin(), words.end()), 3);
+        }
+
+        TEST_F(btree_test, methods__cend) {
+            // It always gives a read-only iterator, even on a tree that
+            // isn't `const`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().cend()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().cend()),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().cend())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().cend())
+            );
+
+            // It's the same position as `end()`.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return tree.cend() == tree.end() &&
+                    tree.cend() == view.end() &&
+                    !tree.cend().has_value();
+            }());
+
+            // Stepping back from it gives the largest element, in every
+            // shape of tree.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    auto last = tree.cend();
+                    --last;
+                    if (*last != 7 ||
+                        &*last != &tree.maximum()->get() ||
+                        std::distance(tree.cbegin(), tree.cend()) != 7) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // In an empty tree, it's also the start.
+            static_assert([] {
+                const int_tree tree;
+                return tree.cend() == tree.cbegin();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(btree_test, methods__rbegin) {
+            // A tree gives a mutable kind of iterator, and a `const` tree a
+            // read-only one. Neither call can throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().rbegin()),
+                    int_tree::reverse_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().rbegin()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().rbegin())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().rbegin())
+            );
+
+            // In an empty tree, it's the reverse end.
+            static_assert([] {
+                int_tree tree;
+                return tree.rbegin() == tree.rend();
+            }());
+
+            // Otherwise it points at the largest element: it wraps the
+            // forward end, and steps back from there.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const auto first = tree.rbegin();
+                return first != tree.rend() &&
+                    *first == 8 &&
+                    &*first == &tree.maximum()->get() &&
+                    first.base() == tree.end();
+            }());
+
+            // Walking from it to the reverse end visits every element in
+            // reverse order, whatever shape the tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    std::vector<int> seen;
+                    for (auto it = tree.rbegin(); it != tree.rend(); ++it) {
+                        seen.push_back(*it);
+                    }
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // It follows the largest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(9));
+                const bool after_insert = *tree.rbegin() == 9;
+                static_cast<void>(tree.erase(std::prev(tree.end())));
+                return after_insert && *tree.rbegin() == 5;
+            }());
+
+            // The tree's comparator decides where the reverse walk starts.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                return *tree.rbegin() == 3;
+            }());
+
+            // A `const` tree's reverse start is read-only, and the same
+            // position.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return view.rbegin().base() == view.end() &&
+                    &*view.rbegin() == &*tree.rbegin();
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+
+            EXPECT_EQ(
+                std::vector<std::string>(words.rbegin(), words.rend()),
+                (std::vector<std::string>{"pear", "fig", "apple"})
+            );
+        }
+
+        TEST_F(btree_test, methods__crbegin) {
+            // It always gives a read-only iterator, even on a tree that
+            // isn't `const`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().crbegin()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().crbegin()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().crbegin())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().crbegin())
+            );
+
+            // In an empty tree, it's the reverse end.
+            static_assert([] {
+                int_tree tree;
+                return tree.crbegin() == tree.crend();
+            }());
+
+            // Otherwise it points at the largest element: it wraps the
+            // forward end, and steps back from there.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const auto first = tree.crbegin();
+                return first != tree.crend() &&
+                    *first == 8 &&
+                    &*first == &tree.maximum()->get() &&
+                    first.base() == tree.cend();
+            }());
+
+            // Walking from it to the reverse end visits every element in
+            // reverse order, whatever shape the tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    std::vector<int> seen;
+                    for (auto it = tree.crbegin(); it != tree.crend(); ++it) {
+                        seen.push_back(*it);
+                    }
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // It follows the largest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(9));
+                const bool after_insert = *tree.crbegin() == 9;
+                static_cast<void>(tree.erase(std::prev(tree.end())));
+                return after_insert && *tree.crbegin() == 5;
+            }());
+
+            // The tree's comparator decides where the reverse walk starts.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                return *tree.crbegin() == 3;
+            }());
+
+            // It's the same position as `rbegin()`.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return tree.crbegin() == view.rbegin() &&
+                    &*tree.crbegin() == &*tree.rbegin();
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+
+            EXPECT_EQ(
+                std::vector<std::string>(words.crbegin(), words.crend()),
+                (std::vector<std::string>{"pear", "fig", "apple"})
+            );
+        }
+
+        TEST_F(btree_test, methods__rend) {
+            // A tree gives a mutable kind of iterator, and a `const` tree a
+            // read-only one. Neither call can throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().rend()),
+                    int_tree::reverse_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().rend()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().rend())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().rend())
+            );
+
+            // It wraps the forward start, so it's one past the smallest
+            // element: stepping back from it gives that element.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    const auto last = std::prev(tree.rend());
+                    if (tree.rend().base() != tree.begin() ||
+                        *last != 1 ||
+                        &*last != &tree.minimum()->get() ||
+                        std::distance(tree.rbegin(), tree.rend()) != 7) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // In an empty tree, it's also the reverse start.
+            static_assert([] {
+                int_tree tree;
+                return tree.rend() == tree.rbegin();
+            }());
+
+            // It follows the smallest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(1));
+                const bool after_insert = *std::prev(tree.rend()) == 1;
+                static_cast<void>(tree.erase(tree.begin()));
+                return after_insert && *std::prev(tree.rend()) == 5;
+            }());
+
+            // A `const` tree's reverse end is the same position.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return view.rend().base() == tree.begin() &&
+                    std::distance(view.rbegin(), view.rend()) == 3;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(btree_test, methods__crend) {
+            // It always gives a read-only iterator, even on a tree that
+            // isn't `const`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().crend()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().crend()),
+                    int_tree::const_reverse_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_tree&>().crend())
+            );
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().crend())
+            );
+
+            // It wraps the forward start, so it's one past the smallest
+            // element: stepping back from it gives that element.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    int_tree tree(std::begin(order), std::end(order));
+                    const auto last = std::prev(tree.crend());
+                    if (tree.crend().base() != tree.begin() ||
+                        *last != 1 ||
+                        &*last != &tree.minimum()->get() ||
+                        std::distance(tree.crbegin(), tree.crend()) != 7) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // In an empty tree, it's also the reverse start.
+            static_assert([] {
+                int_tree tree;
+                return tree.crend() == tree.crbegin();
+            }());
+
+            // It follows the smallest element as the tree changes.
+            static_assert([] {
+                int_tree tree{5};
+                static_cast<void>(tree.insert(1));
+                const bool after_insert = *std::prev(tree.crend()) == 1;
+                static_cast<void>(tree.erase(tree.begin()));
+                return after_insert && *std::prev(tree.crend()) == 5;
+            }());
+
+            // It's the same position as `rend()`.
+            static_assert([] {
+                int_tree tree{5, 3, 8};
+                const int_tree& view = tree;
+                return tree.crend() == view.rend() &&
+                    tree.crend().base() == tree.cbegin();
+            }());
+
+            SUCCEED();
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
