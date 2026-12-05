@@ -1317,7 +1317,7 @@ namespace collections {
         // TODO: Need to test
         [[nodiscard]]
         constexpr auto crbegin() const noexcept -> const_reverse_iterator {
-            return const_reverse_iterator(this->crend());
+            return const_reverse_iterator(this->cend());
         }
 
         // TODO: Need to test
