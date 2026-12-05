@@ -712,13 +712,11 @@ namespace collections {
 
         public:
             // ── Constructors ────────────────────────────────────────────────
-            // TODO: Need to test
             constexpr node_type() noexcept : ptr(nullptr),
                                              alloc(std::nullopt) {}
 
             constexpr node_type(const node_type&) noexcept = delete;
 
-            // TODO: Need to test
             constexpr node_type(
                 node_type&& other
             ) noexcept : ptr(std::move(other.ptr)),
@@ -728,7 +726,6 @@ namespace collections {
             }
 
             // ── Destructor ──────────────────────────────────────────────────
-            // TODO: Need to test
             constexpr ~node_type() noexcept { this->destroy(); }
 
         private:
@@ -751,7 +748,6 @@ namespace collections {
                 const node_type&
             ) noexcept -> node_type& = delete;
 
-            // TODO: Need to test
             constexpr auto operator=(
                 node_type&& rhs
             ) noexcept -> node_type& {
@@ -769,38 +765,32 @@ namespace collections {
                 return *this;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator==(
                 const node_type& rhs
             ) const noexcept -> bool { return this->ptr == rhs.ptr; }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator!=(
                 const node_type& rhs
             ) const noexcept -> bool { return this->ptr != rhs.ptr; }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator*() const noexcept -> reference {
                 return this->ptr->value;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             explicit constexpr operator bool() const noexcept {
                 return this->ptr != nullptr;
             }
 
             // ── Methods ─────────────────────────────────────────────────────
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto empty() const noexcept -> bool {
                 return this->ptr == nullptr;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto value() const noexcept -> std::optional<
                 std::reference_wrapper<value_type>
@@ -811,7 +801,6 @@ namespace collections {
                 return std::ref(this->ptr->value);
             }
 
-            // TODO: Need to test
             constexpr void swap(node_type& other) noexcept(
                 ator_traits::propagate_on_container_swap::value ||
                 ator_traits::is_always_equal::value
