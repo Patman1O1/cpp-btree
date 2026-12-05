@@ -1286,69 +1286,57 @@ namespace collections {
             return iterator(node, this);
         }
 
-        // TODO: Need to test
         constexpr auto begin() noexcept -> iterator {
             return iterator(this->min, this);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto begin() const noexcept -> const_iterator {
             return const_iterator(this->min, this);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto cbegin() const noexcept -> const_iterator {
             return const_iterator(this->min, this);
         }
 
-        // TODO: Need to test
         constexpr auto rbegin() noexcept -> reverse_iterator {
             return reverse_iterator(this->end());
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto rbegin() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->cend());
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto crbegin() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->cend());
         }
 
-        // TODO: Need to test
         constexpr auto end() noexcept -> iterator {
             return iterator(nullptr, this);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto end() const noexcept -> const_iterator {
             return const_iterator(nullptr, this);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto cend() const noexcept -> const_iterator {
             return const_iterator(nullptr, this);
         }
 
-        // TODO: Need to test
         constexpr auto rend() noexcept -> reverse_iterator {
             return reverse_iterator(this->begin());
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto rend() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->begin());
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto crend() const noexcept -> const_reverse_iterator {
             return const_reverse_iterator(this->begin());
