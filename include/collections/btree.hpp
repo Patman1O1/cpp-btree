@@ -1017,7 +1017,6 @@ namespace collections {
             );
         }
         
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto empty() const noexcept -> bool {
             return this->root == nullptr;
