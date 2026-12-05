@@ -1368,11 +1368,28 @@ namespace collections {
             this->sz = 0;
         }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr void swap(btree& other) noexcept(
             std::allocator_traits<allocator_type>::is_always_equal::value &&
             std::is_nothrow_swappable_v<compare_type>
-        );
+        ) {
+            // Do nothing if `this` and `&other` point to the same instance.
+            if (this == std::addressof(other)) [[unlikely]] {
+                return;
+            }
+
+            std::swap(this->root, other.root);
+            std::swap(this->min, other.min);
+            std::swap(this->max, other.max);
+            std::swap(this->sz, other.sz);
+            std::swap(this->cmp, other.cmp);
+
+            if constexpr (
+                ator_traits::propagate_on_container_swap::value
+            ) {
+                std::swap(this->alloc, other.alloc);
+            }
+        }
 
         // TODO: Need to test
         constexpr auto extract(const_iterator position) -> node_type {
