@@ -1007,7 +1007,6 @@ namespace collections {
         [[nodiscard]]
         constexpr auto size() const noexcept -> size_type { return this->sz; }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto max_size() const noexcept -> size_type {
              return std::min<size_type>(
