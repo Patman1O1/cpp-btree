@@ -2,17 +2,20 @@
 #include <cstddef>
 
 // ISO C++ Includes
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google Test Includes
@@ -240,6 +243,15 @@ namespace collections::btree_testing {
             }
         };
 
+        // ── Aliases ─────────────────────────────────────────────────────────
+        // A tree of `int`s and its iterators, which the iterator tests use
+        // throughout.
+        using int_tree = collections::btree<int>;
+
+        using int_iterator = int_tree::iterator;
+
+        using int_const_iterator = int_tree::const_iterator;
+
         // ── Functions ───────────────────────────────────────────────────────
         // Collects a btree's elements in iteration order.
         template<typename Tree>
@@ -258,6 +270,16 @@ namespace collections::btree_testing {
         constexpr int repeated_ints[] = {2, 1, 2, 3, 1, 3};
 
         constexpr std::string_view words[] = {"pear", "apple", "fig"};
+
+        // Insertion orders of 1 to 7 that give differently shaped trees: a
+        // chain of right children, a chain of left children, a balanced
+        // tree, and a zigzag.
+        constexpr int shapes[4][7] = {
+            {1, 2, 3, 4, 5, 6, 7},
+            {7, 6, 5, 4, 3, 2, 1},
+            {4, 2, 6, 1, 3, 5, 7},
+            {1, 7, 2, 6, 3, 5, 4}
+        };
     } // namespace
 
     // ── btree Tests ─────────────────────────────────────────────────────────
@@ -584,7 +606,7 @@ namespace collections::btree_testing {
 
             SUCCEED();
         }
- 
+
         TEST_F(btree_test, constructors__input_iter_with_cmp_and_alloc) {
             static_assert(
                 std::is_constructible_v<
@@ -2952,7 +2974,7 @@ namespace collections::btree_testing {
 
             EXPECT_EQ(tree.size(), 3);
         }
-        
+
         // ── Methods Tests ───────────────────────────────────────────────────
         TEST_F(btree_test, methods__get_allocator) {
             // It returns a copy of the tree's `allocator_type`, even though
@@ -6103,43 +6125,353 @@ namespace collections::btree_testing {
 
     // ── iterator Tests ──────────────────────────────────────────────────────
     namespace iterator {
+        // ── Trait Tests ─────────────────────────────────────────────────────
+        TEST_F(iterator_test, traits) {
+            // It's a bidirectional iterator, by its tags and by the C++20
+            // concepts, but not a random-access one.
+            static_assert(
+                std::is_same_v<
+                    int_iterator::iterator_category,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_iterator::iterator_concept,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    std::iterator_traits<
+                        int_iterator
+                    >::iterator_category,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::bidirectional_iterator<int_iterator>
+            );
+
+            static_assert(
+                std::bidirectional_iterator<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            static_assert(
+                !std::random_access_iterator<int_iterator>
+            );
+
+            // Its member types match the tree's.
+            static_assert(
+                std::is_same_v<
+                    int_iterator::value_type,
+                    collections::btree<int>::value_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_iterator::difference_type,
+                    collections::btree<int>::difference_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_iterator::size_type,
+                    collections::btree<int>::size_type
+                >
+            );
+
+            // Elements are read-only through it, as with `std::set`, so
+            // something like `*tree.begin() = 100;` doesn't compile and
+            // can't break the tree's ordering.
+            static_assert(
+                std::is_same_v<int_iterator::reference, const int&>
+            );
+
+            static_assert(
+                std::is_same_v<int_iterator::pointer, const int*>
+            );
+
+            static_assert(
+                std::is_same_v<
+                    std::iter_reference_t<int_iterator>,
+                    const int&
+                >
+            );
+
+            static_assert(
+                !std::is_assignable_v<
+                    decltype(*std::declval<const int_iterator&>()),
+                    int
+                >
+            );
+
+            static_assert(
+                !std::indirectly_writable<int_iterator, int>
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_iterator&>().value()
+                    ),
+                    std::optional<std::reference_wrapper<const int>>
+                >
+            );
+
+            // That holds for class types too: only their `const` members
+            // can be used.
+            static_assert(
+                std::is_same_v<
+                    collections::btree<std::string>::iterator::reference,
+                    const std::string&
+                >
+            );
+
+            static_assert(
+                !std::is_assignable_v<
+                    std::iter_reference_t<
+                        collections::btree<std::string>::iterator
+                    >,
+                    std::string
+                >
+            );
+
+            // A tree is a bidirectional range of these iterators, so the
+            // standard algorithms and views work on it.
+            static_assert(
+                std::is_same_v<
+                    std::ranges::iterator_t<int_tree>,
+                    int_iterator
+                >
+            );
+
+            static_assert(std::ranges::bidirectional_range<int_tree>);
+
+            static_assert(std::ranges::common_range<int_tree>);
+
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                const auto found = std::ranges::find(tree, 4);
+                return found != tree.end() &&
+                    *found == 4 &&
+                    std::ranges::distance(tree) == 5 &&
+                    std::ranges::equal(
+                        tree | std::views::reverse,
+                        std::vector{8, 5, 4, 3, 1}
+                    );
+            }());
+
+            SUCCEED();
+        }
+
         // ── Constructor Tests ───────────────────────────────────────────────
         TEST_F(iterator_test, constructors__default) {
             static_assert(
                 std::is_default_constructible_v<
-                    collections::btree<int>::iterator
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_nothrow_default_constructible_v<
+                    int_iterator
                 >
             );
 
             static_assert(
                 !std::is_trivially_default_constructible_v<
-                collections::btree<int>::iterator
+                    int_iterator
                 >
             );
 
-            static_assert(!collections::btree<int>::iterator().has_value());
+            // It doesn't point at an element...
+            static_assert(!int_iterator().has_value());
+
+            static_assert(
+                !int_iterator().value().has_value()
+            );
+
+            // ...and two of them compare equal.
+            static_assert(
+                int_iterator() ==
+                int_iterator()
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, constructors__btree) {
+            static_assert(
+                std::is_nothrow_constructible_v<
+                    int_iterator,
+                    int_tree&
+                >
+            );
+
+            // A `const` tree only hands out `const_iterator`s, so it can't be
+            // used to make an `iterator`.
+            static_assert(
+                !std::is_constructible_v<int_iterator, const int_tree&>
+            );
+
+            // It's `explicit`, so a tree doesn't silently become an
+            // iterator.
+            static_assert(
+                !std::is_convertible_v<
+                    int_tree&,
+                    int_iterator
+                >
+            );
+
+            // It points at the smallest element, like `begin()`.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const int_iterator it(tree);
+                return it == tree.begin() && *it == 3;
+            }());
+
+            // For an empty tree, it's the end.
+            static_assert([] {
+                collections::btree<int> tree;
+                const int_iterator it(tree);
+                return it == tree.end() && !it.has_value();
+            }());
+
+            // The tree's comparator decides which element comes first.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                const auto it = decltype(tree)::iterator(tree);
+                return *it == 8;
+            }());
+
+            // It can walk the whole tree, and step back from the end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                int_iterator it(tree);
+                std::vector<int> seen;
+                for (; it != tree.end(); ++it) {
+                    seen.push_back(*it);
+                }
+                --it;
+                return seen == std::vector{3, 5, 8} && *it == 8;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(iterator_test, constructors__copy) {
             static_assert(
-                std::is_copy_constructible_v<collections::btree<int>>
+                std::is_copy_constructible_v<int_iterator>
             );
+
+            static_assert(
+                std::is_nothrow_copy_constructible_v<
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_copy_constructible_v<
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_copy_constructible_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            // A copy points at the same element...
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto original = std::next(tree.begin());
+                const int_iterator copy(original);
+                return copy == original && &*copy == &*original;
+            }());
+
+            // ...but moves independently of the original.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto original = tree.begin();
+                int_iterator copy(original);
+                ++copy;
+                return *original == 3 && *copy == 5;
+            }());
+
+            // A copy of the end can still step back to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto end = tree.end();
+                int_iterator copy(end);
+                --copy;
+                return *copy == 8;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(iterator_test, constructors__move) {
             static_assert(
-                std::is_move_constructible_v<collections::btree<int>>
+                std::is_move_constructible_v<int_iterator>
             );
+
+            static_assert(
+                std::is_nothrow_move_constructible_v<
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_constructible_v<
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_trivially_move_constructible_v<
+                    collections::btree<std::string>::iterator
+                >
+            );
+
+            // The new iterator points where the old one did.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto original = std::next(tree.begin());
+                const int* const address = &*original;
+                const int_iterator moved(
+                    std::move(original)
+                );
+                return &*moved == address;
+            }());
+
+            // A moved end can still step back to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto end = tree.end();
+                int_iterator moved(std::move(end));
+                --moved;
+                return *moved == 8;
+            }());
+
+            SUCCEED();
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
         TEST_F(iterator_test, destructor) {
             static_assert(
-                std::is_destructible_v<collections::btree<int>::iterator>
+                std::is_destructible_v<int_iterator>
             );
 
             static_assert(
@@ -6150,7 +6482,7 @@ namespace collections::btree_testing {
 
             static_assert(
                 std::is_trivially_destructible_v<
-                    collections::btree<int>::iterator
+                    int_iterator
                 >
             );
 
@@ -6166,7 +6498,7 @@ namespace collections::btree_testing {
         // ── Operator Tests ──────────────────────────────────────────────────
         TEST_F(iterator_test, operators__copy_assign) {
             static_assert(
-                std::is_copy_assignable_v<collections::btree<int>::iterator>
+                std::is_copy_assignable_v<int_iterator>
             );
 
             static_assert(
@@ -6175,10 +6507,9 @@ namespace collections::btree_testing {
                 >
             );
 
-
             static_assert(
                 std::is_trivially_copy_assignable_v<
-                    collections::btree<int>::iterator
+                    int_iterator
                 >
             );
 
@@ -6188,13 +6519,50 @@ namespace collections::btree_testing {
                 >
             );
 
+            static_assert(
+                std::is_nothrow_copy_assignable_v<
+                    int_iterator
+                >
+            );
+
+            // Assignment returns a reference to the iterator assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_iterator&>() =
+                        std::declval<const int_iterator&>()
+                    ),
+                    int_iterator&
+                >
+            );
+
+            // The iterator then points where the other one does.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.begin();
+                const auto last = std::prev(tree.end());
+                it = last;
+                return it == last && *it == 8;
+            }());
+
+            // It can be pointed into another tree, and steps back from that
+            // tree's end.
+            static_assert([] {
+                collections::btree<int> first{1, 2};
+                collections::btree<int> second{8, 9};
+                auto it = first.begin();
+                const auto end = second.end();
+                it = end;
+                --it;
+                return *it == 9;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(iterator_test, operators__move_assign) {
             static_assert(
-                std::is_move_assignable_v<collections::btree<int>::iterator>
+                std::is_move_assignable_v<int_iterator>
             );
 
             static_assert(
@@ -6203,10 +6571,9 @@ namespace collections::btree_testing {
                 >
             );
 
-
             static_assert(
                 std::is_trivially_move_assignable_v<
-                    collections::btree<int>::iterator
+                    int_iterator
                 >
             );
 
@@ -6216,54 +6583,835 @@ namespace collections::btree_testing {
                 >
             );
 
+            static_assert(
+                std::is_nothrow_move_assignable_v<
+                    int_iterator
+                >
+            );
+
+            // Assignment returns a reference to the iterator assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_iterator&>() =
+                        std::declval<int_iterator&&>()
+                    ),
+                    int_iterator&
+                >
+            );
+
+            // The iterator then points where the other one did.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.begin();
+                auto last = std::prev(tree.end());
+                it = std::move(last);
+                return *it == 8;
+            }());
+
+            // It can be pointed into another tree, and steps back from that
+            // tree's end.
+            static_assert([] {
+                collections::btree<int> first{1, 2};
+                collections::btree<int> second{8, 9};
+                auto it = first.begin();
+                it = second.end();
+                --it;
+                return *it == 9;
+            }());
+
             SUCCEED();
         }
 
+        TEST_F(iterator_test, operators__equality) {
+            // `==` and `!=` give `bool` and never throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_iterator&>() ==
+                        std::declval<const int_iterator&>()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_iterator&>() ==
+                    std::declval<const int_iterator&>()
+                )
+            );
+
+            static_assert(
+                std::equality_comparable<int_iterator>
+            );
+
+            // Iterators at the same position are equal, however they got
+            // there; at different positions, they aren't.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                return tree.begin() == tree.begin() &&
+                    std::next(tree.begin(), 2) == std::prev(tree.end()) &&
+                    tree.begin() != std::next(tree.begin()) &&
+                    !(tree.begin() == tree.end()) &&
+                    tree.end() == tree.end() &&
+                    !(tree.end() != tree.end());
+            }());
+
+            // The start equals the end exactly when the tree is empty.
+            static_assert([] {
+                collections::btree<int> tree;
+                const bool equal_when_empty = tree.begin() == tree.end();
+                static_cast<void>(tree.emplace(1));
+                return equal_when_empty && tree.begin() != tree.end();
+            }());
+
+            // Equal values in different trees are different positions.
+            static_assert([] {
+                collections::btree<int> first{1};
+                collections::btree<int> second{1};
+                return first.begin() != second.begin();
+            }());
+
+            // It compares with the other kind of iterator, either way
+            // round.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                return tree.begin() == tree.cbegin() &&
+                    tree.cbegin() == tree.begin() &&
+                    tree.begin() != tree.cend() &&
+                    tree.cend() != tree.begin();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, operators__dereference) {
+            // It gives the iterator's `reference` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        *std::declval<const int_iterator&>()
+                    ),
+                    int_iterator::reference
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    *std::declval<const int_iterator&>()
+                )
+            );
+
+            // It gives each element in place in the tree, not a copy.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto it = tree.begin();
+                const auto last = std::prev(tree.end());
+                return *it == 3 &&
+                    &*it == &*it &&
+                    &*it == &tree.minimum()->get() &&
+                    *std::next(it) == 5 &&
+                    *last == 8 &&
+                    &*last == &tree.maximum()->get();
+            }());
+
+            // Strings work too.
+            const collections::btree<std::string> words{"pear", "apple"};
+
+            EXPECT_EQ(*words.begin(), "apple");
+            EXPECT_EQ(*std::next(words.begin()), "pear");
+        }
+
+        TEST_F(iterator_test, operators__arrow) {
+            // It gives the iterator's `pointer` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_iterator&>()
+                            .operator->()
+                    ),
+                    int_iterator::pointer
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_iterator&>()
+                        .operator->()
+                )
+            );
+
+            // It points at the element, so its members can be reached.
+            static_assert([] {
+                collections::btree<std::pair<int, int>> tree{
+                    {2, 20},
+                    {1, 10}
+                };
+                const auto it = tree.begin();
+                return it->first == 1 &&
+                    it->second == 10 &&
+                    it.operator->() == &*it &&
+                    std::next(it)->second == 20;
+            }());
+
+            // Strings work too.
+            const collections::btree<std::string> words{"pear", "apple"};
+
+            EXPECT_EQ(words.begin()->size(), 5);
+        }
+
+        TEST_F(iterator_test, operators__pre_increment) {
+            // It returns the iterator itself and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(++std::declval<int_iterator&>()),
+                    int_iterator&
+                >
+            );
+
+            static_assert(
+                noexcept(++std::declval<int_iterator&>())
+            );
+
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.begin();
+                auto& result = ++it;
+                return &result == &it && *it == 5;
+            }());
+
+            // It visits every element in sorted order, whatever shape the
+            // tree is, and then reaches the end.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = tree.begin();
+                    for (int i = 0; i < 7; ++i) {
+                        seen.push_back(*it);
+                        ++it;
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7} ||
+                        it != tree.end() ||
+                        it.has_value()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // A larger tree, built in a scrambled order, is walked in full.
+            static_assert([] {
+                collections::btree<int> tree;
+                for (int i = 0; i < 100; ++i) {
+                    // 37 and 100 share no factors, so this visits every
+                    // value from 0 to 99 once.
+                    static_cast<void>(tree.emplace((i * 37) % 100));
+                }
+                int expected = 0;
+                for (auto it = tree.begin(); it != tree.end(); ++it) {
+                    if (*it != expected) {
+                        return false;
+                    }
+                    ++expected;
+                }
+                return expected == 100;
+            }());
+
+            // The tree's comparator decides the order.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                auto it = tree.begin();
+                const int first = *it;
+                ++it;
+                const int second = *it;
+                ++it;
+                return first == 8 && second == 5 && *it == 3;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, operators__post_increment) {
+            // It returns a copy of the old position and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_iterator&>()++),
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_iterator&>()++)
+            );
+
+            // The copy is where the iterator was; the iterator moves on.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.begin();
+                const auto old = it++;
+                return old == tree.begin() && *old == 3 && *it == 5;
+            }());
+
+            // From the last element, it moves to the end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = std::prev(tree.end());
+                const auto old = it++;
+                return *old == 8 && it == tree.end();
+            }());
+
+            // It visits every element in sorted order, whatever shape the
+            // tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    for (auto it = tree.begin(); it != tree.end();) {
+                        seen.push_back(*it++);
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, operators__pre_decrement) {
+            // It returns the iterator itself and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(--std::declval<int_iterator&>()),
+                    int_iterator&
+                >
+            );
+
+            static_assert(
+                noexcept(--std::declval<int_iterator&>())
+            );
+
+            // Stepping back from the end gives the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.end();
+                auto& result = --it;
+                return &result == &it && *it == 8;
+            }());
+
+            // It visits every element in reverse order, whatever shape the
+            // tree is, and stops at the start.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = tree.end();
+                    for (int i = 0; i < 7; ++i) {
+                        --it;
+                        seen.push_back(*it);
+                    }
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1} ||
+                        it != tree.begin()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Stepping forward and back returns to the same element, at
+            // every position in every shape.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    for (auto it = tree.begin(); it != tree.end(); ++it) {
+                        auto copy = it;
+                        ++copy;
+                        --copy;
+                        if (copy != it) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // The tree's comparator decides the order.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                auto it = tree.end();
+                --it;
+                return *it == 3;
+            }());
+
+            // The end steps back to the tree's current last element, even
+            // one added after the iterator was made.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                auto end = tree.end();
+                static_cast<void>(tree.emplace(9));
+                --end;
+                return *end == 9;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, operators__post_decrement) {
+            // It returns a copy of the old position and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_iterator&>()--),
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_iterator&>()--)
+            );
+
+            // The copy is where the iterator was; the iterator moves back.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = std::next(tree.begin());
+                const auto old = it--;
+                return *old == 5 && *it == 3;
+            }());
+
+            // From the end, it moves to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.end();
+                const auto old = it--;
+                return old == tree.end() && *it == 8;
+            }());
+
+            // It visits every element in reverse order, whatever shape the
+            // tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = std::prev(tree.end());
+                    for (int i = 0; i < 6; ++i) {
+                        seen.push_back(*it--);
+                    }
+                    seen.push_back(*it);
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1} ||
+                        it != tree.begin()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            SUCCEED();
+        }
 
         // ── Method Tests ────────────────────────────────────────────────────
+        TEST_F(iterator_test, methods__value) {
+            // It returns an optional reference to the element and never
+            // throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_iterator&>()
+                            .value()
+                    ),
+                    std::optional<
+                        std::reference_wrapper<
+                            std::remove_reference_t<
+                                int_iterator::reference
+                            >
+                        >
+                    >
+                >
+            );
 
+            static_assert(
+                noexcept(
+                    std::declval<const int_iterator&>()
+                        .value()
+                )
+            );
+
+            // A default-constructed iterator and the end have no value.
+            static_assert(
+                !int_iterator().value().has_value()
+            );
+
+            static_assert([] {
+                collections::btree<int> tree{5};
+                return !tree.end().value().has_value();
+            }());
+
+            // Otherwise it refers to the element itself, not a copy.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto it = std::next(tree.begin());
+                const auto value = it.value();
+                return value.has_value() &&
+                    value->get() == 5 &&
+                    &value->get() == &*it;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(iterator_test, methods__has_value) {
+            // It returns `bool` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_iterator&>()
+                            .has_value()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_iterator&>()
+                        .has_value()
+                )
+            );
+
+            // A default-constructed iterator, the end, and the start of an
+            // empty tree have no value.
+            static_assert(!int_iterator().has_value());
+
+            static_assert([] {
+                collections::btree<int> tree;
+                return !tree.begin().has_value() && !tree.end().has_value();
+            }());
+
+            // Every element has one; stepping past the last loses it and
+            // stepping back regains it.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                bool every_element = true;
+                for (auto it = tree.begin(); it != tree.end(); ++it) {
+                    every_element = every_element && it.has_value();
+                }
+                auto it = std::prev(tree.end());
+                ++it;
+                const bool past_last = it.has_value();
+                --it;
+                return every_element && !past_last && it.has_value();
+            }());
+
+            SUCCEED();
+        }
+
+        // ── Invalidation Tests ──────────────────────────────────────────────
+        TEST_F(iterator_test, invalidation__insert) {
+            // Inserting doesn't move existing elements, so an iterator keeps
+            // pointing at the same element and sees its new neighbours.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                const auto five = tree.begin();
+                const auto end = tree.end();
+                const int* const address = &*five;
+                for (int i = 0; i < 10; ++i) {
+                    static_cast<void>(tree.emplace(i));
+                }
+                return &*five == address &&
+                    *five == 5 &&
+                    *std::prev(five) == 4 &&
+                    *std::next(five) == 6 &&
+                    five != tree.begin() &&
+                    end == tree.end() &&
+                    *std::prev(end) == 9;
+            }());
+
+            SUCCEED();
+        }
     } // namespace iterator
 
     // ── const_iterator Tests ────────────────────────────────────────────────
     namespace const_iterator {
+        // ── Trait Tests ─────────────────────────────────────────────────────
+        TEST_F(const_iterator_test, traits) {
+            // It's a bidirectional iterator, by its tags and by the C++20
+            // concepts, but not a random-access one.
+            static_assert(
+                std::is_same_v<
+                    int_const_iterator::iterator_category,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_const_iterator::iterator_concept,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    std::iterator_traits<
+                        int_const_iterator
+                    >::iterator_category,
+                    std::bidirectional_iterator_tag
+                >
+            );
+
+            static_assert(
+                std::bidirectional_iterator<int_const_iterator>
+            );
+
+            static_assert(
+                std::bidirectional_iterator<
+                    collections::btree<std::string>::const_iterator
+                >
+            );
+
+            static_assert(
+                !std::random_access_iterator<int_const_iterator>
+            );
+
+            // Its member types match the tree's.
+            static_assert(
+                std::is_same_v<
+                    int_const_iterator::value_type,
+                    collections::btree<int>::value_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_const_iterator::difference_type,
+                    collections::btree<int>::difference_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    int_const_iterator::size_type,
+                    collections::btree<int>::size_type
+                >
+            );
+
+            // Elements are read-only through it, as with `std::set`, so
+            // something like `*tree.begin() = 100;` doesn't compile and
+            // can't break the tree's ordering.
+            static_assert(
+                std::is_same_v<int_const_iterator::reference, const int&>
+            );
+
+            static_assert(
+                std::is_same_v<int_const_iterator::pointer, const int*>
+            );
+
+            static_assert(
+                std::is_same_v<
+                    std::iter_reference_t<int_const_iterator>,
+                    const int&
+                >
+            );
+
+            static_assert(
+                !std::is_assignable_v<
+                    decltype(*std::declval<const int_const_iterator&>()),
+                    int
+                >
+            );
+
+            static_assert(
+                !std::indirectly_writable<int_const_iterator, int>
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_const_iterator&>().value()
+                    ),
+                    std::optional<std::reference_wrapper<const int>>
+                >
+            );
+
+            // That holds for class types too: only their `const` members
+            // can be used.
+            static_assert(
+                std::is_same_v<
+                    collections::btree<std::string>::const_iterator::reference,
+                    const std::string&
+                >
+            );
+
+            static_assert(
+                !std::is_assignable_v<
+                    std::iter_reference_t<
+                        collections::btree<std::string>::const_iterator
+                    >,
+                    std::string
+                >
+            );
+
+            // A tree is a bidirectional range of these iterators, so the
+            // standard algorithms and views work on it.
+            static_assert(
+                std::is_same_v<
+                    std::ranges::iterator_t<const int_tree>,
+                    int_const_iterator
+                >
+            );
+
+            static_assert(std::ranges::bidirectional_range<const int_tree>);
+
+            static_assert(std::ranges::common_range<const int_tree>);
+
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                const auto found = std::ranges::find(std::as_const(tree), 4);
+                return found != tree.cend() &&
+                    *found == 4 &&
+                    std::ranges::distance(std::as_const(tree)) == 5 &&
+                    std::ranges::equal(
+                        std::as_const(tree) | std::views::reverse,
+                        std::vector{8, 5, 4, 3, 1}
+                    );
+            }());
+
+            SUCCEED();
+        }
+
         // ── Constructor Tests ───────────────────────────────────────────────
         TEST_F(const_iterator_test, constructors__default) {
             static_assert(
                 std::is_default_constructible_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                std::is_nothrow_default_constructible_v<
+                    int_const_iterator
                 >
             );
 
             static_assert(
                 !std::is_trivially_default_constructible_v<
-                collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
+            // It doesn't point at an element...
+            static_assert(!int_const_iterator().has_value());
+
             static_assert(
-                !collections::btree<int>::const_iterator().has_value()
+                !int_const_iterator().value().has_value()
             );
+
+            // ...and two of them compare equal.
+            static_assert(
+                int_const_iterator() ==
+                int_const_iterator()
+            );
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, constructors__btree) {
+            static_assert(
+                std::is_nothrow_constructible_v<
+                    int_const_iterator,
+                    const int_tree&
+                >
+            );
+
+            // Any tree can make one, `const` or not.
+            static_assert(
+                std::is_nothrow_constructible_v<int_const_iterator, int_tree&>
+            );
+
+            // It's `explicit`, so a tree doesn't silently become an
+            // iterator.
+            static_assert(
+                !std::is_convertible_v<
+                    const int_tree&,
+                    int_const_iterator
+                >
+            );
+
+            // It points at the smallest element, like `cbegin()`.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const int_const_iterator it(tree);
+                return it == tree.cbegin() && *it == 3;
+            }());
+
+            // For an empty tree, it's the end.
+            static_assert([] {
+                collections::btree<int> tree;
+                const int_const_iterator it(tree);
+                return it == tree.cend() && !it.has_value();
+            }());
+
+            // The tree's comparator decides which element comes first.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                const auto it = decltype(tree)::const_iterator(tree);
+                return *it == 8;
+            }());
+
+            // It can walk the whole tree, and step back from the end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                int_const_iterator it(tree);
+                std::vector<int> seen;
+                for (; it != tree.cend(); ++it) {
+                    seen.push_back(*it);
+                }
+                --it;
+                return seen == std::vector{3, 5, 8} && *it == 8;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(const_iterator_test, constructors__copy) {
             static_assert(
-                std::is_copy_constructible_v<
-                    collections::btree<int>::const_iterator
-                >
+                std::is_copy_constructible_v<int_const_iterator>
             );
 
             static_assert(
-                std::is_copy_constructible_v<
-                    collections::btree<std::string>::const_iterator
+                std::is_nothrow_copy_constructible_v<
+                    int_const_iterator
                 >
             );
-
 
             static_assert(
                 std::is_trivially_copy_constructible_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
@@ -6272,26 +7420,50 @@ namespace collections::btree_testing {
                     collections::btree<std::string>::const_iterator
                 >
             );
+
+            // A copy points at the same element...
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto original = std::next(tree.cbegin());
+                const int_const_iterator copy(original);
+                return copy == original && &*copy == &*original;
+            }());
+
+            // ...but moves independently of the original.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto original = tree.cbegin();
+                int_const_iterator copy(original);
+                ++copy;
+                return *original == 3 && *copy == 5;
+            }());
+
+            // A copy of the end can still step back to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto end = tree.cend();
+                int_const_iterator copy(end);
+                --copy;
+                return *copy == 8;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(const_iterator_test, constructors__move) {
             static_assert(
-                std::is_move_constructible_v<
-                    collections::btree<int>::const_iterator
-                >
+                std::is_move_constructible_v<int_const_iterator>
             );
 
             static_assert(
-                std::is_move_constructible_v<
-                    collections::btree<std::string>::const_iterator
+                std::is_nothrow_move_constructible_v<
+                    int_const_iterator
                 >
             );
 
             static_assert(
                 std::is_trivially_move_constructible_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
@@ -6300,16 +7472,78 @@ namespace collections::btree_testing {
                     collections::btree<std::string>::const_iterator
                 >
             );
+
+            // The new iterator points where the old one did.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto original = std::next(tree.cbegin());
+                const int* const address = &*original;
+                const int_const_iterator moved(
+                    std::move(original)
+                );
+                return &*moved == address;
+            }());
+
+            // A moved end can still step back to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto end = tree.cend();
+                int_const_iterator moved(std::move(end));
+                --moved;
+                return *moved == 8;
+            }());
+
+            SUCCEED();
         }
 
-        TEST_F(iterator_test, constructors__btree) {
+        TEST_F(const_iterator_test, constructors__iterator) {
+            // An `iterator` converts to a `const_iterator` implicitly...
+            static_assert(
+                std::is_nothrow_convertible_v<
+                    int_iterator,
+                    int_const_iterator
+                >
+            );
 
+            // ...but not the other way round.
+            static_assert(
+                !std::is_constructible_v<
+                    int_iterator,
+                    int_const_iterator
+                >
+            );
+
+            // The result points at the same element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto it = std::next(tree.begin());
+                const int_const_iterator converted = it;
+                return converted == it && &*converted == &*it;
+            }());
+
+            // A converted end can still step back to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                int_const_iterator end = tree.end();
+                --end;
+                return *end == 8;
+            }());
+
+            // A default-constructed `iterator` converts to a
+            // default-constructed `const_iterator`.
+            static_assert(
+                int_const_iterator(
+                    int_iterator()
+                ) == int_const_iterator()
+            );
+
+            SUCCEED();
         }
 
         // ── Destructor Tests ────────────────────────────────────────────────
         TEST_F(const_iterator_test, destructor) {
             static_assert(
-                std::is_destructible_v<collections::btree<int>::const_iterator>
+                std::is_destructible_v<int_const_iterator>
             );
 
             static_assert(
@@ -6320,7 +7554,7 @@ namespace collections::btree_testing {
 
             static_assert(
                 std::is_trivially_destructible_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
@@ -6336,9 +7570,7 @@ namespace collections::btree_testing {
         // ── Operator Tests ──────────────────────────────────────────────────
         TEST_F(const_iterator_test, operators__copy_assign) {
             static_assert(
-                std::is_copy_assignable_v<
-                    collections::btree<int>::const_iterator
-                >
+                std::is_copy_assignable_v<int_const_iterator>
             );
 
             static_assert(
@@ -6347,10 +7579,9 @@ namespace collections::btree_testing {
                 >
             );
 
-
             static_assert(
                 std::is_trivially_copy_assignable_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
@@ -6360,15 +7591,50 @@ namespace collections::btree_testing {
                 >
             );
 
+            static_assert(
+                std::is_nothrow_copy_assignable_v<
+                    int_const_iterator
+                >
+            );
+
+            // Assignment returns a reference to the iterator assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_const_iterator&>() =
+                        std::declval<const int_const_iterator&>()
+                    ),
+                    int_const_iterator&
+                >
+            );
+
+            // The iterator then points where the other one does.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cbegin();
+                const auto last = std::prev(tree.cend());
+                it = last;
+                return it == last && *it == 8;
+            }());
+
+            // It can be pointed into another tree, and steps back from that
+            // tree's end.
+            static_assert([] {
+                collections::btree<int> first{1, 2};
+                collections::btree<int> second{8, 9};
+                auto it = first.cbegin();
+                const auto end = second.cend();
+                it = end;
+                --it;
+                return *it == 9;
+            }());
 
             SUCCEED();
         }
 
         TEST_F(const_iterator_test, operators__move_assign) {
             static_assert(
-                std::is_move_assignable_v<
-                    collections::btree<int>::const_iterator
-                >
+                std::is_move_assignable_v<int_const_iterator>
             );
 
             static_assert(
@@ -6379,7 +7645,7 @@ namespace collections::btree_testing {
 
             static_assert(
                 std::is_trivially_move_assignable_v<
-                    collections::btree<int>::const_iterator
+                    int_const_iterator
                 >
             );
 
@@ -6388,11 +7654,574 @@ namespace collections::btree_testing {
                     collections::btree<std::string>::const_iterator
                 >
             );
+
+            static_assert(
+                std::is_nothrow_move_assignable_v<
+                    int_const_iterator
+                >
+            );
+
+            // Assignment returns a reference to the iterator assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_const_iterator&>() =
+                        std::declval<int_const_iterator&&>()
+                    ),
+                    int_const_iterator&
+                >
+            );
+
+            // The iterator then points where the other one did.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cbegin();
+                auto last = std::prev(tree.cend());
+                it = std::move(last);
+                return *it == 8;
+            }());
+
+            // It can be pointed into another tree, and steps back from that
+            // tree's end.
+            static_assert([] {
+                collections::btree<int> first{1, 2};
+                collections::btree<int> second{8, 9};
+                auto it = first.cbegin();
+                it = second.cend();
+                --it;
+                return *it == 9;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__equality) {
+            // `==` and `!=` give `bool` and never throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_const_iterator&>() ==
+                        std::declval<const int_const_iterator&>()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_const_iterator&>() ==
+                    std::declval<const int_const_iterator&>()
+                )
+            );
+
+            static_assert(
+                std::equality_comparable<int_const_iterator>
+            );
+
+            // Iterators at the same position are equal, however they got
+            // there; at different positions, they aren't.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                return tree.cbegin() == tree.cbegin() &&
+                    std::next(tree.cbegin(), 2) == std::prev(tree.cend()) &&
+                    tree.cbegin() != std::next(tree.cbegin()) &&
+                    !(tree.cbegin() == tree.cend()) &&
+                    tree.cend() == tree.cend() &&
+                    !(tree.cend() != tree.cend());
+            }());
+
+            // The start equals the end exactly when the tree is empty.
+            static_assert([] {
+                collections::btree<int> tree;
+                const bool equal_when_empty = tree.cbegin() == tree.cend();
+                static_cast<void>(tree.emplace(1));
+                return equal_when_empty && tree.cbegin() != tree.cend();
+            }());
+
+            // Equal values in different trees are different positions.
+            static_assert([] {
+                collections::btree<int> first{1};
+                collections::btree<int> second{1};
+                return first.cbegin() != second.cbegin();
+            }());
+
+            // It compares with the other kind of iterator, either way
+            // round.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                return tree.cbegin() == tree.begin() &&
+                    tree.begin() == tree.cbegin() &&
+                    tree.cbegin() != tree.end() &&
+                    tree.end() != tree.cbegin();
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__dereference) {
+            // It gives the iterator's `reference` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        *std::declval<const int_const_iterator&>()
+                    ),
+                    int_const_iterator::reference
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    *std::declval<const int_const_iterator&>()
+                )
+            );
+
+            // It gives each element in place in the tree, not a copy.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto it = tree.cbegin();
+                const auto last = std::prev(tree.cend());
+                return *it == 3 &&
+                    &*it == &*it &&
+                    &*it == &tree.minimum()->get() &&
+                    *std::next(it) == 5 &&
+                    *last == 8 &&
+                    &*last == &tree.maximum()->get();
+            }());
+
+            // Strings work too.
+            const collections::btree<std::string> words{"pear", "apple"};
+
+            EXPECT_EQ(*words.cbegin(), "apple");
+            EXPECT_EQ(*std::next(words.cbegin()), "pear");
+        }
+
+        TEST_F(const_iterator_test, operators__arrow) {
+            // It gives the iterator's `pointer` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_const_iterator&>()
+                            .operator->()
+                    ),
+                    int_const_iterator::pointer
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_const_iterator&>()
+                        .operator->()
+                )
+            );
+
+            // It points at the element, so its members can be reached.
+            static_assert([] {
+                collections::btree<std::pair<int, int>> tree{
+                    {2, 20},
+                    {1, 10}
+                };
+                const auto it = tree.cbegin();
+                return it->first == 1 &&
+                    it->second == 10 &&
+                    it.operator->() == &*it &&
+                    std::next(it)->second == 20;
+            }());
+
+            // Strings work too.
+            const collections::btree<std::string> words{"pear", "apple"};
+
+            EXPECT_EQ(words.cbegin()->size(), 5);
+        }
+
+        TEST_F(const_iterator_test, operators__pre_increment) {
+            // It returns the iterator itself and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(++std::declval<int_const_iterator&>()),
+                    int_const_iterator&
+                >
+            );
+
+            static_assert(
+                noexcept(++std::declval<int_const_iterator&>())
+            );
+
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cbegin();
+                auto& result = ++it;
+                return &result == &it && *it == 5;
+            }());
+
+            // It visits every element in sorted order, whatever shape the
+            // tree is, and then reaches the end.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = tree.cbegin();
+                    for (int i = 0; i < 7; ++i) {
+                        seen.push_back(*it);
+                        ++it;
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7} ||
+                        it != tree.cend() ||
+                        it.has_value()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // A larger tree, built in a scrambled order, is walked in full.
+            static_assert([] {
+                collections::btree<int> tree;
+                for (int i = 0; i < 100; ++i) {
+                    // 37 and 100 share no factors, so this visits every
+                    // value from 0 to 99 once.
+                    static_cast<void>(tree.emplace((i * 37) % 100));
+                }
+                int expected = 0;
+                for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
+                    if (*it != expected) {
+                        return false;
+                    }
+                    ++expected;
+                }
+                return expected == 100;
+            }());
+
+            // The tree's comparator decides the order.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                auto it = tree.cbegin();
+                const int first = *it;
+                ++it;
+                const int second = *it;
+                ++it;
+                return first == 8 && second == 5 && *it == 3;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__post_increment) {
+            // It returns a copy of the old position and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_const_iterator&>()++),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_const_iterator&>()++)
+            );
+
+            // The copy is where the iterator was; the iterator moves on.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cbegin();
+                const auto old = it++;
+                return old == tree.cbegin() && *old == 3 && *it == 5;
+            }());
+
+            // From the last element, it moves to the end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = std::prev(tree.cend());
+                const auto old = it++;
+                return *old == 8 && it == tree.cend();
+            }());
+
+            // It visits every element in sorted order, whatever shape the
+            // tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    for (auto it = tree.cbegin(); it != tree.cend();) {
+                        seen.push_back(*it++);
+                    }
+                    if (seen != std::vector{1, 2, 3, 4, 5, 6, 7}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__pre_decrement) {
+            // It returns the iterator itself and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(--std::declval<int_const_iterator&>()),
+                    int_const_iterator&
+                >
+            );
+
+            static_assert(
+                noexcept(--std::declval<int_const_iterator&>())
+            );
+
+            // Stepping back from the end gives the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cend();
+                auto& result = --it;
+                return &result == &it && *it == 8;
+            }());
+
+            // It visits every element in reverse order, whatever shape the
+            // tree is, and stops at the start.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = tree.cend();
+                    for (int i = 0; i < 7; ++i) {
+                        --it;
+                        seen.push_back(*it);
+                    }
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1} ||
+                        it != tree.cbegin()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Stepping forward and back returns to the same element, at
+            // every position in every shape.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
+                        auto copy = it;
+                        ++copy;
+                        --copy;
+                        if (copy != it) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // The tree's comparator decides the order.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                auto it = tree.cend();
+                --it;
+                return *it == 3;
+            }());
+
+            // The end steps back to the tree's current last element, even
+            // one added after the iterator was made.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                auto end = tree.cend();
+                static_cast<void>(tree.emplace(9));
+                --end;
+                return *end == 9;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, operators__post_decrement) {
+            // It returns a copy of the old position and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_const_iterator&>()--),
+                    int_const_iterator
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<int_const_iterator&>()--)
+            );
+
+            // The copy is where the iterator was; the iterator moves back.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = std::next(tree.cbegin());
+                const auto old = it--;
+                return *old == 5 && *it == 3;
+            }());
+
+            // From the end, it moves to the last element.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                auto it = tree.cend();
+                const auto old = it--;
+                return old == tree.cend() && *it == 8;
+            }());
+
+            // It visits every element in reverse order, whatever shape the
+            // tree is.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    std::vector<int> seen;
+                    auto it = std::prev(tree.cend());
+                    for (int i = 0; i < 6; ++i) {
+                        seen.push_back(*it--);
+                    }
+                    seen.push_back(*it);
+                    if (seen != std::vector{7, 6, 5, 4, 3, 2, 1} ||
+                        it != tree.cbegin()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
 
             SUCCEED();
         }
 
         // ── Method Tests ────────────────────────────────────────────────────
+        TEST_F(const_iterator_test, methods__value) {
+            // It returns an optional reference to the element and never
+            // throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_const_iterator&>()
+                            .value()
+                    ),
+                    std::optional<
+                        std::reference_wrapper<
+                            std::remove_reference_t<
+                                int_const_iterator::reference
+                            >
+                        >
+                    >
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_const_iterator&>()
+                        .value()
+                )
+            );
+
+            // A default-constructed iterator and the end have no value.
+            static_assert(
+                !int_const_iterator().value().has_value()
+            );
+
+            static_assert([] {
+                collections::btree<int> tree{5};
+                return !tree.cend().value().has_value();
+            }());
+
+            // Otherwise it refers to the element itself, not a copy.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto it = std::next(tree.cbegin());
+                const auto value = it.value();
+                return value.has_value() &&
+                    value->get() == 5 &&
+                    &value->get() == &*it;
+            }());
+
+            SUCCEED();
+        }
+
+        TEST_F(const_iterator_test, methods__has_value) {
+            // It returns `bool` and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const int_const_iterator&>()
+                            .has_value()
+                    ),
+                    bool
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const int_const_iterator&>()
+                        .has_value()
+                )
+            );
+
+            // A default-constructed iterator, the end, and the start of an
+            // empty tree have no value.
+            static_assert(!int_const_iterator().has_value());
+
+            static_assert([] {
+                collections::btree<int> tree;
+                return !tree.cbegin().has_value() && !tree.cend().has_value();
+            }());
+
+            // Every element has one; stepping past the last loses it and
+            // stepping back regains it.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                bool every_element = true;
+                for (auto it = tree.cbegin(); it != tree.cend(); ++it) {
+                    every_element = every_element && it.has_value();
+                }
+                auto it = std::prev(tree.cend());
+                ++it;
+                const bool past_last = it.has_value();
+                --it;
+                return every_element && !past_last && it.has_value();
+            }());
+
+            SUCCEED();
+        }
+
+        // ── Invalidation Tests ──────────────────────────────────────────────
+        TEST_F(const_iterator_test, invalidation__insert) {
+            // Inserting doesn't move existing elements, so an iterator keeps
+            // pointing at the same element and sees its new neighbours.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                const auto five = tree.cbegin();
+                const auto end = tree.cend();
+                const int* const address = &*five;
+                for (int i = 0; i < 10; ++i) {
+                    static_cast<void>(tree.emplace(i));
+                }
+                return &*five == address &&
+                    *five == 5 &&
+                    *std::prev(five) == 4 &&
+                    *std::next(five) == 6 &&
+                    five != tree.cbegin() &&
+                    end == tree.cend() &&
+                    *std::prev(end) == 9;
+            }());
+
+            SUCCEED();
+        }
     } // namespace const_iterator
 
     // ── node_type Tests ─────────────────────────────────────────────────────
