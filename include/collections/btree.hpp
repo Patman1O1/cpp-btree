@@ -605,7 +605,7 @@ namespace collections {
                 const btree& tree
             ) noexcept : node(tree.min), tree(std::addressof(tree)) {}
 
-            explicit constexpr const_iterator(
+            constexpr const_iterator(
                 const iterator& it
             ) noexcept : node(it.node), tree(it.tree) {}
 
