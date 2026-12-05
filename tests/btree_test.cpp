@@ -6904,6 +6904,603 @@ namespace collections::btree_testing {
             EXPECT_EQ(picky_live, 0);
         }
 
+        TEST_F(btree_test, methods__erase_const_iterator) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Counts how many times it's destroyed.
+            struct destroy_counter {
+                int value;
+
+                int* destroyed;
+
+                constexpr destroy_counter(
+                    const int value,
+                    int* const destroyed
+                ) noexcept : value(value), destroyed(destroyed) {}
+
+                constexpr destroy_counter(
+                    const destroy_counter&
+                ) noexcept = default;
+
+                constexpr ~destroy_counter() noexcept { ++*this->destroyed; }
+
+                [[nodiscard]]
+                constexpr auto operator<(
+                    const destroy_counter& other
+                ) const noexcept -> bool { return this->value < other.value; }
+            };
+
+            // It returns an iterator to the element after the erased one.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().erase(
+                            std::declval<
+                                collections::btree<int>::const_iterator
+                            >()
+                        )
+                    ),
+                    collections::btree<int>::iterator
+                >
+            );
+
+            // The element goes, and the iterator points at the next one.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto next = tree.erase(std::next(tree.cbegin()));
+                return *next == 8 &&
+                    next == std::prev(tree.end()) &&
+                    tree.size() == 2 &&
+                    to_vector(tree) == std::vector{3, 8};
+            }());
+
+            // Erasing the last element gives the end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto next = tree.erase(std::prev(tree.cend()));
+                return next == tree.end() &&
+                    to_vector(tree) == std::vector{3, 5} &&
+                    tree.maximum()->get() == 5;
+            }());
+
+            // Erasing the only element empties the tree.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                const auto next = tree.erase(tree.cbegin());
+                return next == tree.end() &&
+                    tree.empty() &&
+                    tree.size() == 0 &&
+                    tree.begin() == tree.end() &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value();
+            }());
+
+            // Every position can be erased in every shape of tree, leaving
+            // the rest in order both ways, with the right minimum and
+            // maximum.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    for (int erased = 1; erased <= 7; ++erased) {
+                        collections::btree<int> tree(
+                            std::begin(order),
+                            std::end(order)
+                        );
+                        const auto next = tree.erase(
+                            std::next(tree.cbegin(), erased - 1)
+                        );
+
+                        std::vector<int> expected;
+                        for (int i = 1; i <= 7; ++i) {
+                            if (i != erased) {
+                                expected.push_back(i);
+                            }
+                        }
+
+                        std::vector<int> backwards;
+                        for (auto it = tree.end(); it != tree.begin();) {
+                            --it;
+                            backwards.push_back(*it);
+                        }
+                        std::ranges::reverse(backwards);
+
+                        const bool next_right = erased == 7
+                            ? next == tree.end()
+                            : *next == erased + 1;
+
+                        if (!next_right ||
+                            to_vector(tree) != expected ||
+                            backwards != expected ||
+                            tree.size() != 6 ||
+                            tree.minimum()->get() != expected.front() ||
+                            tree.maximum()->get() != expected.back()) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // Other elements don't move, so iterators to them stay valid.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    for (int erased = 1; erased <= 7; ++erased) {
+                        collections::btree<int> tree(
+                            std::begin(order),
+                            std::end(order)
+                        );
+                        std::vector<collections::btree<int>::const_iterator>
+                            kept;
+                        std::vector<const int*> addresses;
+                        for (
+                            auto it = tree.cbegin();
+                            it != tree.cend();
+                            ++it
+                        ) {
+                            if (*it != erased) {
+                                kept.push_back(it);
+                                addresses.push_back(&*it);
+                            }
+                        }
+
+                        static_cast<void>(
+                            tree.erase(std::next(tree.cbegin(), erased - 1))
+                        );
+
+                        for (std::size_t i = 0; i < kept.size(); ++i) {
+                            if (&*kept[i] != addresses[i]) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // The returned iterator can be used to erase as it goes.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4, 9, 2};
+                for (auto it = tree.cbegin(); it != tree.cend();) {
+                    it = *it % 2 == 0 ? tree.erase(it) : std::next(it);
+                }
+                return to_vector(tree) == std::vector{1, 3, 5, 9};
+            }());
+
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                for (auto it = tree.cbegin(); it != tree.cend();) {
+                    it = tree.erase(it);
+                }
+                return tree.empty() && !tree.minimum().has_value();
+            }());
+
+            // The tree's comparator decides which element comes next.
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8},
+                    std::greater<int>()
+                );
+                const auto next = tree.erase(tree.cbegin());
+                return *next == 5 &&
+                    to_vector(tree) == std::vector{5, 3} &&
+                    tree.minimum()->get() == 5;
+            }());
+
+            // Finding the element is already done, so nothing is compared.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> tree(
+                    {5, 3, 8, 1, 4},
+                    counting_compare{&count}
+                );
+                count = 0;
+                static_cast<void>(tree.erase(std::next(tree.cbegin(), 2)));
+                static_cast<void>(tree.erase(tree.cbegin()));
+                return count == 0 && to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // The element is destroyed and its node given back, one at a
+            // time.
+            static_assert([] {
+                int destroyed = 0;
+                collections::btree<destroy_counter> tree;
+                static_cast<void>(tree.emplace(2, &destroyed));
+                static_cast<void>(tree.emplace(1, &destroyed));
+                const int before = destroyed;
+                static_cast<void>(tree.erase(tree.cbegin()));
+                return destroyed - before == 1 && tree.size() == 1;
+            }());
+
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >({5, 3, 8}, counting_allocator<int>(&live));
+                    static_cast<void>(tree.erase(tree.cbegin()));
+                    if (live != 2) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // The tree still works afterwards.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                static_cast<void>(tree.erase(std::next(tree.cbegin())));
+                static_cast<void>(tree.insert(5));
+                static_cast<void>(tree.insert(1));
+                return to_vector(tree) == std::vector{1, 3, 5, 8} &&
+                    tree.minimum()->get() == 1;
+            }());
+
+            // Strings and move-only elements are freed too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+            const auto next = words.erase(words.cbegin());
+
+            EXPECT_EQ(*next, "fig");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"fig", "pear"})
+            );
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            static_cast<void>(pointers.insert(std::make_unique<int>(1)));
+            static_cast<void>(pointers.erase(pointers.cbegin()));
+
+            EXPECT_TRUE(pointers.empty());
+        }
+
+        TEST_F(btree_test, methods__erase_iterator) {
+            // It returns an iterator to the element after the erased one.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().erase(
+                            std::declval<collections::btree<int>::iterator>()
+                        )
+                    ),
+                    collections::btree<int>::iterator
+                >
+            );
+
+            // A mutable iterator, such as one from `begin()` or `emplace()`,
+            // can be passed straight in.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto next = tree.erase(tree.begin());
+                const auto [five, inserted] = tree.emplace(6);
+                const auto after = tree.erase(five);
+                return *next == 5 &&
+                    inserted &&
+                    *after == 8 &&
+                    to_vector(tree) == std::vector{5, 8};
+            }());
+
+            // Erasing the last element gives the end, and erasing the only
+            // one empties the tree.
+            static_assert([] {
+                collections::btree<int> tree{5, 3};
+                const auto last = tree.erase(std::prev(tree.end()));
+                const bool last_right = last == tree.end() &&
+                    tree.size() == 1 &&
+                    tree.maximum()->get() == 3;
+                const auto only = tree.erase(tree.begin());
+                return last_right &&
+                    only == tree.end() &&
+                    tree.empty() &&
+                    tree.size() == 0 &&
+                    !tree.maximum().has_value();
+            }());
+
+            // Every position can be erased in every shape of tree.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    for (int erased = 1; erased <= 7; ++erased) {
+                        collections::btree<int> tree(
+                            std::begin(order),
+                            std::end(order)
+                        );
+                        const auto next = tree.erase(
+                            std::next(tree.begin(), erased - 1)
+                        );
+
+                        std::vector<int> expected;
+                        for (int i = 1; i <= 7; ++i) {
+                            if (i != erased) {
+                                expected.push_back(i);
+                            }
+                        }
+
+                        const bool next_right = erased == 7
+                            ? next == tree.end()
+                            : *next == erased + 1;
+
+                        if (!next_right ||
+                            to_vector(tree) != expected ||
+                            tree.size() != 6 ||
+                            tree.minimum()->get() != expected.front() ||
+                            tree.maximum()->get() != expected.back()) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // Other iterators stay valid.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                const auto five = std::next(tree.begin(), 4);
+                const int* const address = &*five;
+                // 4 is the root, with two children.
+                static_cast<void>(tree.erase(std::next(tree.begin(), 3)));
+                return &*five == address &&
+                    *five == 5 &&
+                    *std::prev(five) == 3;
+            }());
+
+            // The returned iterator can be used to erase as it goes.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                for (auto it = tree.begin(); it != tree.end();) {
+                    it = tree.erase(it);
+                }
+                return tree.empty();
+            }());
+
+            // Its node is given back.
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >({5, 3, 8}, counting_allocator<int>(&live));
+                    static_cast<void>(tree.erase(tree.begin()));
+                    if (live != 2) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+            const auto next = words.erase(std::next(words.begin()));
+
+            EXPECT_EQ(*next, "pear");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"apple", "pear"})
+            );
+        }
+
+        TEST_F(btree_test, methods__erase_range) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // It returns an iterator to the element after the last one
+            // erased.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().erase(
+                            std::declval<
+                                collections::btree<int>::const_iterator
+                            >(),
+                            std::declval<
+                                collections::btree<int>::const_iterator
+                            >()
+                        )
+                    ),
+                    collections::btree<int>::iterator
+                >
+            );
+
+            // An empty range erases nothing, wherever it is, and gives back
+            // its end.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto at_start = tree.erase(tree.cbegin(), tree.cbegin());
+                const auto middle = std::next(tree.cbegin());
+                const auto at_middle = tree.erase(middle, middle);
+                const auto at_end = tree.erase(tree.cend(), tree.cend());
+                return at_start == tree.begin() &&
+                    at_middle == middle &&
+                    at_end == tree.end() &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // So does an empty tree.
+            static_assert([] {
+                collections::btree<int> tree;
+                const auto result = tree.erase(tree.cbegin(), tree.cend());
+                return result == tree.end() && tree.empty();
+            }());
+
+            // The whole tree can be erased, leaving it empty and usable.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                const auto result = tree.erase(tree.cbegin(), tree.cend());
+                const bool emptied = result == tree.end() &&
+                    tree.empty() &&
+                    tree.size() == 0 &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value();
+                static_cast<void>(tree.insert(7));
+                return emptied && to_vector(tree) == std::vector{7};
+            }());
+
+            // Every range can be erased in every shape of tree, leaving the
+            // rest in order both ways, with the right minimum and maximum.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    for (int first = 0; first <= 7; ++first) {
+                        for (int last = first; last <= 7; ++last) {
+                            collections::btree<int> tree(
+                                std::begin(order),
+                                std::end(order)
+                            );
+                            const auto result = tree.erase(
+                                std::next(tree.cbegin(), first),
+                                std::next(tree.cbegin(), last)
+                            );
+
+                            // Positions [first, last) hold values
+                            // first + 1 to last.
+                            std::vector<int> expected;
+                            for (int i = 1; i <= 7; ++i) {
+                                if (i <= first || i > last) {
+                                    expected.push_back(i);
+                                }
+                            }
+
+                            std::vector<int> backwards;
+                            for (auto it = tree.end(); it != tree.begin();) {
+                                --it;
+                                backwards.push_back(*it);
+                            }
+                            std::ranges::reverse(backwards);
+
+                            const bool result_right = last == 7
+                                ? result == tree.end()
+                                : *result == last + 1;
+
+                            const bool ends_right = expected.empty()
+                                ? !tree.minimum().has_value() &&
+                                    !tree.maximum().has_value()
+                                : tree.minimum()->get() == expected.front() &&
+                                    tree.maximum()->get() == expected.back();
+
+                            if (!result_right ||
+                                !ends_right ||
+                                to_vector(tree) != expected ||
+                                backwards != expected ||
+                                tree.size() != expected.size()) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // Elements outside the range don't move, so iterators to them
+            // stay valid.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                const auto one = tree.cbegin();
+                const auto seven = std::prev(tree.cend());
+                const int* const one_address = &*one;
+                const int* const seven_address = &*seven;
+                // Erase 2 to 6, which includes the root.
+                const auto result = tree.erase(std::next(one), seven);
+                return result == seven &&
+                    &*one == one_address &&
+                    &*seven == seven_address &&
+                    std::next(one) == seven &&
+                    to_vector(tree) == std::vector{1, 7};
+            }());
+
+            // The tree's comparator decides the order, and isn't called.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> tree(
+                    {5, 3, 8, 1, 4},
+                    counting_compare{&count}
+                );
+                count = 0;
+                const auto result = tree.erase(
+                    std::next(tree.cbegin()),
+                    std::next(tree.cbegin(), 3)
+                );
+                return count == 0 &&
+                    *result == 5 &&
+                    to_vector(tree) == std::vector{1, 5, 8};
+            }());
+
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {5, 3, 8, 1, 4},
+                    std::greater<int>()
+                );
+                const auto result =
+                    tree.erase(tree.cbegin(), std::next(tree.cbegin(), 2));
+                return *result == 4 &&
+                    to_vector(tree) == std::vector{4, 3, 1} &&
+                    tree.minimum()->get() == 4;
+            }());
+
+            // Exactly the erased elements' nodes are given back.
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >({5, 3, 8, 1, 4}, counting_allocator<int>(&live));
+                    static_cast<void>(
+                        tree.erase(
+                            std::next(tree.cbegin()),
+                            std::next(tree.cbegin(), 4)
+                        )
+                    );
+                    const bool partial = live == 2;
+                    static_cast<void>(tree.erase(tree.cbegin(), tree.cend()));
+                    if (!partial || live != 0) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Strings work too.
+            collections::btree<std::string> words{
+                "pear",
+                "apple",
+                "fig",
+                "kiwi"
+            };
+            const auto result = words.erase(
+                std::next(words.cbegin()),
+                std::prev(words.cend())
+            );
+
+            EXPECT_EQ(*result, "pear");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"apple", "pear"})
+            );
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
