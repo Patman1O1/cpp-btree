@@ -923,28 +923,38 @@ namespace collections {
         constexpr ~btree() noexcept { this->clear(); }
         
         // ── Overloaded Operators ────────────────────────────────────────────
-        // TODO: Need to implement
-        constexpr auto operator=(const btree& rhs) -> btree& {
-            this->clear();
-
-            for (auto it = rhs.cbegin(); it != rhs.cend(); ++it) {
-
+        // TODO: Need to test
+        constexpr auto operator=(const btree& other) -> btree& {
+            // Protect against self-assignment.
+            if (this == &other) [[unlikely]] {
+                return *this;
             }
+
+            this->clear();
+            for (auto it = other.cbegin(); it != other.cend(); ++it) {
+                this->emplace(std::forward<value_type>(*it));
+            }
+            return *this;
         }
 
-        // TODO: Need to implement
-        constexpr auto operator=(btree&& rhs) noexcept(
+        // TODO: Need to test
+        constexpr auto operator=(btree&& other) noexcept(
             std::allocator_traits<allocator_type>::is_always_equal::value &&
-            std::is_nothrow_move_assignable<compare_type>::value
-        ) -> btree&;
+            std::is_nothrow_move_assignable_v<compare_type>
+        ) -> btree& {
+            if (this == &other) [[unlikely]] {
+                return *this;
+            }
 
-        // TODO: Need to implement
-        [[nodiscard]]
-        constexpr auto operator==(const btree& rhs) const -> bool;
+            this->root = std::exchange(other.root, nullptr);
+            this->min = std::exchange(other.min, nullptr);
+            this->max = std::exchange(other.max, nullptr);
+            this->sz = std::exchange(other.sz, 0);
+            this->alloc = std::exchange(other.alloc, allocator_type());
+            this->cmp = std::exchange(other.cmp, compare_type());
 
-        // TODO: Need to implement
-        [[nodiscard]]
-        constexpr auto operator<=>(const btree& rhs) const;
+            return *this;
+        }
 
         // ── Methods ─────────────────────────────────────────────────────────
         // TODO: Need to test
