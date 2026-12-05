@@ -281,6 +281,13 @@ namespace collections::btree_testing {
             tree.extract(tree.cbegin());
         };
 
+        // Whether a tree of type `Tree` can merge in a `Source`, which may
+        // be `const` or an rvalue.
+        template<typename Tree, typename Source>
+        concept can_merge = requires(Tree& tree, Source&& source) {
+            tree.merge(std::forward<Source>(source));
+        };
+
         // ── Constants ───────────────────────────────────────────────────────
         // Unsorted input with no repeated values.
         constexpr int distinct_ints[] = {5, 3, 8, 1, 4};
@@ -8425,6 +8432,524 @@ namespace collections::btree_testing {
             EXPECT_TRUE(pointers.empty());
             EXPECT_EQ(owned.get(), one);
             EXPECT_EQ(*owned, 1);
+        }
+
+        TEST_F(btree_test, methods__merge_lvalue) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Compares values by their remainder, so two trees of the same
+            // type can disagree about which values are equivalent.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // Throws when asked to compare 9, once armed.
+            struct throwing_compare {
+                const bool* armed;
+
+                [[nodiscard]]
+                auto operator()(const int lhs, const int rhs) const -> bool {
+                    if (*this->armed && (lhs == 9 || rhs == 9)) {
+                        throw std::runtime_error("compare");
+                    }
+                    return lhs < rhs;
+                }
+            };
+
+            // It returns nothing.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_tree&>().merge(
+                            std::declval<int_tree&>()
+                        )
+                    ),
+                    void
+                >
+            );
+
+            // It needs both trees to be modifiable, with the same element
+            // and allocator types.
+            static_assert(can_merge<int_tree, int_tree&>);
+
+            static_assert(!can_merge<const int_tree, int_tree&>);
+
+            static_assert(!can_merge<int_tree, const int_tree&>);
+
+            static_assert(!can_merge<int_tree, collections::btree<long>&>);
+
+            static_assert(
+                !can_merge<
+                    int_tree,
+                    collections::btree<
+                        int,
+                        std::less<int>,
+                        id_allocator<int>
+                    >&
+                >
+            );
+
+            // Elements the tree lacks are moved across, and the tree keeps
+            // its size, smallest and largest value up to date.
+            static_assert([] {
+                collections::btree<int> tree{4, 8};
+                collections::btree<int> source{2, 6, 10};
+                tree.merge(source);
+                return to_vector(tree) == std::vector{2, 4, 6, 8, 10} &&
+                    tree.size() == 5 &&
+                    tree.minimum()->get() == 2 &&
+                    tree.maximum()->get() == 10 &&
+                    source.empty() &&
+                    source.begin() == source.end() &&
+                    !source.minimum().has_value() &&
+                    !source.maximum().has_value();
+            }());
+
+            // Elements with an equivalent value already in the tree stay in
+            // the source, which keeps its own size and ends up to date.
+            static_assert([] {
+                collections::btree<int> tree{1, 5, 9};
+                collections::btree<int> source{2, 5, 8, 9, 10};
+                tree.merge(source);
+                return to_vector(tree) == std::vector{1, 2, 5, 8, 9, 10} &&
+                    tree.size() == 6 &&
+                    to_vector(source) == std::vector{5, 9} &&
+                    source.size() == 2 &&
+                    source.minimum()->get() == 5 &&
+                    source.maximum()->get() == 9;
+            }());
+
+            // Both trees can still be walked either way.
+            static_assert([] {
+                collections::btree<int> tree{1, 5, 9};
+                collections::btree<int> source{2, 5, 8, 9, 10};
+                tree.merge(source);
+                return std::vector<int>(tree.rbegin(), tree.rend()) ==
+                        std::vector{10, 9, 8, 5, 2, 1} &&
+                    std::vector<int>(source.rbegin(), source.rend()) ==
+                        std::vector{9, 5} &&
+                    *std::prev(tree.end()) == 10 &&
+                    *std::prev(source.end()) == 9;
+            }());
+
+            // Merging into an empty tree moves everything, and merging an
+            // empty tree changes nothing.
+            static_assert([] {
+                collections::btree<int> tree;
+                collections::btree<int> source{5, 3, 8};
+                tree.merge(source);
+                const bool all_moved =
+                    to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8 &&
+                    source.empty();
+                tree.merge(source);
+                collections::btree<int> empty;
+                collections::btree<int> other_empty;
+                empty.merge(other_empty);
+                return all_moved &&
+                    to_vector(tree) == std::vector{3, 5, 8} &&
+                    source.empty() &&
+                    empty.empty() &&
+                    other_empty.empty();
+            }());
+
+            // Merging a tree into another with the same elements moves
+            // nothing.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                collections::btree<int> source{8, 5, 3};
+                tree.merge(source);
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    to_vector(source) == std::vector{3, 5, 8};
+            }());
+
+            // Every shape of tree can be merged into, and merged from.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree{2, 4, 6};
+                    collections::btree<int> source(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    tree.merge(source);
+                    if (to_vector(tree) != std::vector{1, 2, 3, 4, 5, 6, 7} ||
+                        to_vector(source) != std::vector{2, 4, 6} ||
+                        std::vector<int>(source.rbegin(), source.rend()) !=
+                            std::vector{6, 4, 2}) {
+                        return false;
+                    }
+
+                    collections::btree<int> into(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    collections::btree<int> from{0, 4, 8};
+                    into.merge(from);
+                    if (to_vector(into) !=
+                            std::vector{0, 1, 2, 3, 4, 5, 6, 7, 8} ||
+                        into.minimum()->get() != 0 ||
+                        into.maximum()->get() != 8 ||
+                        to_vector(from) != std::vector{4}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Nodes change hands rather than being copied: every element
+            // stays at the same address, whichever tree it ends up in.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                collections::btree<int> source{3, 5, 8};
+                const int* const three = std::addressof(*source.begin());
+                const int* const five =
+                    std::addressof(*std::next(source.begin()));
+                const int* const eight = std::addressof(*source.rbegin());
+                tree.merge(source);
+                return std::addressof(*tree.begin()) == three &&
+                    std::addressof(*tree.rbegin()) == eight &&
+                    std::addressof(*source.begin()) == five;
+            }());
+
+            // Nothing is allocated or freed. (At compile time, a node lost
+            // or freed twice would also fail this.)
+            static_assert([] {
+                int live = 0;
+                {
+                    using tree_type = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >;
+                    tree_type tree(
+                        {4, 2, 6},
+                        counting_allocator<int>(&live)
+                    );
+                    tree_type source(
+                        {1, 2, 3, 7},
+                        counting_allocator<int>(&live)
+                    );
+                    tree.merge(source);
+                    if (live != 7 ||
+                        tree.size() != 6 ||
+                        source.size() != 1) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Each element costs one search of the tree; the source isn't
+            // searched at all.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> tree(
+                    counting_compare{&count}
+                );
+                collections::btree<int, counting_compare> source(
+                    {5, 3, 8},
+                    counting_compare{&count}
+                );
+                count = 0;
+                tree.merge(source);
+                // 3 goes into the empty tree without comparing, 5 takes two
+                // comparisons with 3, and 8 two each with 3 and then 5.
+                return count == 6 && to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // The tree's own comparator decides what's equivalent, and both
+            // trees keep their comparators.
+            static_assert([] {
+                collections::btree<int, remainder_compare> tree(
+                    {11, 22},
+                    remainder_compare{10}
+                );
+                collections::btree<int, remainder_compare> source(
+                    {1, 3, 21, 33},
+                    remainder_compare{100}
+                );
+                tree.merge(source);
+                return to_vector(tree) == std::vector{11, 22, 3} &&
+                    to_vector(source) == std::vector{1, 21, 33} &&
+                    tree.comp().divisor == 10 &&
+                    source.comp().divisor == 100;
+            }());
+
+            // Neither tree's comparator or allocator changes.
+            static_assert([] {
+                using tree_type =
+                    collections::btree<int, id_compare, id_allocator<int>>;
+                tree_type tree({1, 3}, id_compare{1}, id_allocator<int>(7));
+                tree_type source({2, 3}, id_compare{2}, id_allocator<int>(7));
+                tree.merge(source);
+                return tree.comp().id == 1 &&
+                    source.comp().id == 2 &&
+                    tree.get_allocator() == id_allocator<int>(7) &&
+                    source.get_allocator() == id_allocator<int>(7) &&
+                    to_vector(tree) == std::vector{1, 2, 3} &&
+                    to_vector(source) == std::vector{3};
+            }());
+
+            // Merging a tree into itself changes nothing.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                const int* const smallest = std::addressof(*tree.begin());
+                tree.merge(tree);
+                return to_vector(tree) == std::vector{1, 3, 4, 5, 8} &&
+                    tree.size() == 5 &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8 &&
+                    std::addressof(*tree.begin()) == smallest;
+            }());
+
+            static_assert([] {
+                collections::btree<int> tree;
+                tree.merge(tree);
+                return tree.empty() && tree.begin() == tree.end();
+            }());
+
+            // Iterators stay valid. Those to moved elements now walk the
+            // tree they were moved into, and those to elements left behind
+            // still walk the source.
+            static_assert([] {
+                collections::btree<int> tree{1, 5, 9};
+                collections::btree<int> source{2, 5, 8};
+                auto two = source.begin();
+                const auto five = std::next(source.begin());
+                const auto eight = std::next(source.begin(), 2);
+                tree.merge(source);
+                const bool same = *two == 2 &&
+                    *five == 5 &&
+                    *eight == 8 &&
+                    five == source.begin() &&
+                    std::next(five) == source.end();
+                std::vector<int> walked;
+                for (; two != tree.end(); ++two) {
+                    walked.push_back(*two);
+                }
+                return same && walked == std::vector{2, 5, 8, 9};
+            }());
+
+            // Both trees work as normal afterwards.
+            static_assert([] {
+                collections::btree<int> tree{1, 5, 9};
+                collections::btree<int> source{2, 5, 8};
+                tree.merge(source);
+                static_cast<void>(tree.insert(0));
+                static_cast<void>(tree.erase(std::next(tree.cbegin(), 2)));
+                static_cast<void>(source.insert(7));
+                static_cast<void>(source.insert(4));
+                return to_vector(tree) == std::vector{0, 1, 5, 8, 9} &&
+                    tree.minimum()->get() == 0 &&
+                    to_vector(source) == std::vector{4, 5, 7} &&
+                    source.maximum()->get() == 7;
+            }());
+
+            // Each tree frees what it ends up with. (At compile time, a node
+            // freed twice or not at all would also fail this.)
+            static_assert([] {
+                collections::btree<int> tree{4};
+                {
+                    collections::btree<int> source{2, 4, 6};
+                    tree.merge(source);
+                }
+                return to_vector(tree) == std::vector{2, 4, 6};
+            }());
+
+            // If the comparator throws, every element is still in exactly
+            // one of the two trees, and both still work.
+            bool armed = false;
+            int live = 0;
+            {
+                using tree_type = collections::btree<
+                    int,
+                    throwing_compare,
+                    counting_allocator<int>
+                >;
+                tree_type tree(
+                    {1, 5},
+                    throwing_compare{&armed},
+                    counting_allocator<int>(&live)
+                );
+                tree_type source(
+                    {2, 9, 12},
+                    throwing_compare{&armed},
+                    counting_allocator<int>(&live)
+                );
+
+                armed = true;
+                EXPECT_THROW(tree.merge(source), std::runtime_error);
+                armed = false;
+
+                EXPECT_EQ(to_vector(tree), (std::vector{1, 2, 5}));
+                EXPECT_EQ(tree.size(), 3);
+                EXPECT_EQ(tree.maximum()->get(), 5);
+                EXPECT_EQ(to_vector(source), (std::vector{9, 12}));
+                EXPECT_EQ(source.size(), 2);
+                EXPECT_EQ(source.minimum()->get(), 9);
+                EXPECT_EQ(live, 5);
+
+                tree.merge(source);
+
+                EXPECT_EQ(to_vector(tree), (std::vector{1, 2, 5, 9, 12}));
+                EXPECT_TRUE(source.empty());
+                EXPECT_EQ(live, 5);
+            }
+            EXPECT_EQ(live, 0);
+
+            // Strings and move-only elements change hands without being
+            // copied.
+            collections::btree<std::string> fruit{"pear"};
+            collections::btree<std::string> more{"apple", "pear", "fig"};
+            const std::string* const fig =
+                std::addressof(*std::next(more.begin()));
+            fruit.merge(more);
+
+            EXPECT_EQ(
+                to_vector(fruit),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+            EXPECT_EQ(to_vector(more), (std::vector<std::string>{"pear"}));
+            EXPECT_EQ(std::addressof(*std::next(fruit.begin())), fig);
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            collections::btree<std::unique_ptr<int>> others;
+            static_cast<void>(others.insert(std::make_unique<int>(1)));
+            const int* const one = others.begin()->get();
+            pointers.merge(others);
+
+            EXPECT_TRUE(others.empty());
+            ASSERT_EQ(pointers.size(), 1);
+            EXPECT_EQ(pointers.begin()->get(), one);
+            EXPECT_EQ(**pointers.begin(), 1);
+        }
+
+        TEST_F(btree_test, methods__merge_rvalue) {
+            // It returns nothing, and takes a temporary or a moved tree.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_tree&>().merge(
+                            std::declval<int_tree&&>()
+                        )
+                    ),
+                    void
+                >
+            );
+
+            static_assert(can_merge<int_tree, int_tree&&>);
+
+            static_assert(can_merge<int_tree, int_tree>);
+
+            static_assert(!can_merge<const int_tree, int_tree&&>);
+
+            static_assert(!can_merge<int_tree, collections::btree<long>&&>);
+
+            // A temporary's elements are moved across, and any it can't
+            // give up are freed along with it.
+            static_assert([] {
+                int live = 0;
+                {
+                    using tree_type = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >;
+                    tree_type tree({4, 8}, counting_allocator<int>(&live));
+                    tree.merge(
+                        tree_type({2, 4, 6}, counting_allocator<int>(&live))
+                    );
+                    if (live != 4 ||
+                        to_vector(tree) != std::vector{2, 4, 6, 8} ||
+                        tree.minimum()->get() != 2 ||
+                        tree.maximum()->get() != 8) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // A tree passed with `std::move()` behaves like an lvalue
+            // source: it keeps what it couldn't give up, and still works.
+            static_assert([] {
+                collections::btree<int> tree{1, 5, 9};
+                collections::btree<int> source{2, 5, 8, 9};
+                const int* const two = std::addressof(*source.begin());
+                tree.merge(std::move(source));
+                const bool merged =
+                    to_vector(tree) == std::vector{1, 2, 5, 8, 9} &&
+                    std::addressof(*std::next(tree.begin())) == two &&
+                    to_vector(source) == std::vector{5, 9} &&
+                    source.size() == 2;
+                static_cast<void>(source.insert(3));
+                return merged && to_vector(source) == std::vector{3, 5, 9};
+            }());
+
+            // Every shape of tree can be merged from.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree{2, 4, 6};
+                    tree.merge(
+                        collections::btree<int>(
+                            std::begin(order),
+                            std::end(order)
+                        )
+                    );
+                    if (to_vector(tree) != std::vector{1, 2, 3, 4, 5, 6, 7}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Merging a tree into itself changes nothing.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                tree.merge(std::move(tree));
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.size() == 3;
+            }());
+
+            // Strings and move-only elements change hands without being
+            // copied.
+            collections::btree<std::string> fruit{"pear"};
+            fruit.merge(collections::btree<std::string>{"apple", "pear"});
+
+            EXPECT_EQ(
+                to_vector(fruit),
+                (std::vector<std::string>{"apple", "pear"})
+            );
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            collections::btree<std::unique_ptr<int>> others;
+            static_cast<void>(others.insert(std::make_unique<int>(1)));
+            const int* const one = others.begin()->get();
+            pointers.merge(std::move(others));
+
+            EXPECT_TRUE(others.empty());
+            ASSERT_EQ(pointers.size(), 1);
+            EXPECT_EQ(pointers.begin()->get(), one);
         }
 
         TEST_F(btree_test, methods__begin) {
