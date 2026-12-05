@@ -53,9 +53,9 @@ namespace collections {
 
         using ator_traits = std::allocator_traits<allocator_type>;
 
-        using pointer = typename ator_traits::pointer;
+        using pointer = ator_traits::pointer;
 
-        using const_pointer = typename ator_traits::const_pointer;
+        using const_pointer = ator_traits::const_pointer;
 
         using reference = value_type&;
 
@@ -333,7 +333,10 @@ namespace collections {
             if (hint == nullptr) {
                 // The hint is `end()`, so `node` belongs there if it comes
                 // after the current maximum.
-                if (this->max != nullptr && this->cmp(this->max->value, value)) {
+                if (
+                    this->max != nullptr &&
+                    this->cmp(this->max->value, value)
+                ) {
                     this->attach_node(node, this->max, false);
                     return node;
                 }
@@ -342,7 +345,7 @@ namespace collections {
                 // element before `hint`, it belongs between the two.
                 struct node* const before = hint->inorder_predecessor();
                 if (before == nullptr || this->cmp(before->value, value)) {
-                    // Of two neighbours in a binary search tree, at least
+                    // Of two neighbors in a binary search tree, at least
                     // one has a free slot facing the other.
                     if (!hint->has_left()) {
                         this->attach_node(node, hint, true);
@@ -440,13 +443,13 @@ namespace collections {
 
             using difference_type = btree::difference_type;
 
-            using reference = value_type&;
+            using reference = const value_type&;
 
             using const_reference = const value_type&;
 
             using pointer = std::allocator_traits<
                 btree::allocator_type
-            >::pointer;
+            >::const_pointer;
 
             using const_pointer = std::allocator_traits<
                 btree::allocator_type
@@ -473,15 +476,12 @@ namespace collections {
             // ── Constructors (Public) ───────────────────────────────────────
             constexpr iterator() noexcept : node(nullptr), tree(nullptr) {}
 
-            // TODO: Need to test
             explicit constexpr iterator(
-                const btree& tree
+                btree& tree
             ) noexcept : node(tree.min), tree(std::addressof(tree)) {}
 
-            // TODO: Need to test
             constexpr iterator(const iterator&) noexcept = default;
 
-            // TODO: Need to test
             constexpr iterator(iterator&&) noexcept = default;
 
             // ── Destructor ──────────────────────────────────────────────────
@@ -503,32 +503,27 @@ namespace collections {
                 return this->node == other.node;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator*() const noexcept -> reference {
                 return this->node->value;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator->() const noexcept -> pointer {
                 return std::addressof(this->node->value);
             }
 
-            // TODO: Need to test
             constexpr auto operator++() noexcept -> iterator& {
                 this->node = this->node->inorder_successor();
                 return *this;
             }
 
-            // TODO: Need to test
             constexpr auto operator++(int) noexcept -> iterator {
                 iterator tmp = *this;
                 ++*this;
                 return tmp;
             }
 
-            // TODO: Need to test
             constexpr auto operator--() noexcept -> iterator& {
                 // Decrementing `end()` yields the maximum element.
                 this->node = this->node == nullptr
@@ -537,7 +532,6 @@ namespace collections {
                 return *this;
             }
 
-            // TODO: Need to test
             constexpr auto operator--(int) noexcept -> iterator {
                 iterator tmp = *this;
                 --*this;
@@ -547,12 +541,12 @@ namespace collections {
             // ── Methods ─────────────────────────────────────────────────────
             [[nodiscard]]
             constexpr auto value() const noexcept -> std::optional<
-                std::reference_wrapper<value_type>
+                std::reference_wrapper<const value_type>
             > {
                 if (this->node == nullptr) {
                     return std::nullopt;
                 }
-                return std::ref(this->node->value);
+                return std::cref(this->node->value);
             }
 
             [[nodiscard]]
@@ -594,7 +588,6 @@ namespace collections {
             // ── Fields ──────────────────────────────────────────────────────
             struct node* node;
 
-            // Needed so that `--end()` can find the maximum element.
             const btree* tree;
 
             // ── Constructors (Private) ──────────────────────────────────────
@@ -605,17 +598,14 @@ namespace collections {
 
         public:
             // ── Constructors ────────────────────────────────────────────────
-            // TODO: Need to test
             constexpr const_iterator() noexcept : node(nullptr),
                                                   tree(nullptr) {}
 
-            // TODO: Need to test
             explicit constexpr const_iterator(
                 const btree& tree
             ) noexcept : node(tree.min), tree(std::addressof(tree)) {}
 
-            // TODO: Need to test
-            constexpr const_iterator(
+            explicit constexpr const_iterator(
                 const iterator& it
             ) noexcept : node(it.node), tree(it.tree) {}
 
@@ -642,41 +632,34 @@ namespace collections {
                 return this->node == other.node;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator*() const noexcept -> reference {
                 return this->node->value;
             }
 
-            // TODO: Need to test
             [[nodiscard]]
             constexpr auto operator->() const noexcept -> pointer {
                 return std::addressof(this->node->value);
             }
 
-            // TODO: Need to test
             constexpr auto operator++() noexcept -> const_iterator& {
                 this->node = this->node->inorder_successor();
                 return *this;
             }
 
-            // TODO: Need to test
             constexpr auto operator++(int) noexcept -> const_iterator {
                 const_iterator tmp = *this;
                 ++*this;
                 return tmp;
             }
 
-            // TODO: Need to test
             constexpr auto operator--() noexcept -> const_iterator& {
-                // Decrementing `end()` yields the maximum element.
                 this->node = this->node == nullptr
                     ? this->tree->max
                     : this->node->inorder_predecessor();
                 return *this;
             }
 
-            // TODO: Need to test
             constexpr auto operator--(int) noexcept -> const_iterator {
                 const_iterator tmp = *this;
                 --*this;
@@ -746,11 +729,11 @@ namespace collections {
 
             // ── Destructor ──────────────────────────────────────────────────
             // TODO: Need to test
-            constexpr ~node_type() noexcept { this->reset(); }
+            constexpr ~node_type() noexcept { this->destroy(); }
 
         private:
             // ── Methods (Private) ───────────────────────────────────────────
-            constexpr void reset() noexcept {
+            constexpr void destroy() noexcept {
                 if (this->ptr != nullptr) {
                     ator_traits::destroy(
                         this->alloc.value(),
@@ -776,7 +759,7 @@ namespace collections {
                     return *this;
                 }
 
-                this->reset();
+                this->destroy();
 
                 this->ptr = std::exchange(rhs.ptr, nullptr);
 
@@ -975,8 +958,14 @@ namespace collections {
                 this->max = std::exchange(other.max, nullptr);
                 this->sz = std::exchange(other.sz, 0);
             } else {
-                for (value_type& value : other) {
-                    static_cast<void>(this->emplace(std::move(value)));
+                // Iterators only give read access, so walk the nodes to move
+                // each element out. `other` is cleared straight after.
+                for (
+                    struct node* node = other.min;
+                    node != nullptr;
+                    node = node->inorder_successor()
+                ) {
+                    static_cast<void>(this->emplace(std::move(node->value)));
                 }
                 other.clear();
             }
@@ -1039,8 +1028,14 @@ namespace collections {
                 this->max = std::exchange(other.max, nullptr);
                 this->sz = std::exchange(other.sz, 0);
             } else {
-                for (reference value : other) {
-                    static_cast<void>(this->emplace(std::move(value)));
+                // Iterators only give read access, so walk the nodes to move
+                // each element out. `other` is cleared straight after.
+                for (
+                    struct node* node = other.min;
+                    node != nullptr;
+                    node = node->inorder_successor()
+                ) {
+                    static_cast<void>(this->emplace(std::move(node->value)));
                 }
                 other.clear();
             }
@@ -1370,23 +1365,23 @@ namespace collections {
         // TODO: Need to test
         [[nodiscard]]
         constexpr auto minimum() const noexcept -> std::optional<
-            std::reference_wrapper<value_type>
+            std::reference_wrapper<const value_type>
         > {
             if (this->min == nullptr) {
                 return std::nullopt;
             }
-            return std::ref(this->min->value);
+            return std::cref(this->min->value);
         }
 
         // TODO: Need to test
         [[nodiscard]]
         constexpr auto maximum() const noexcept -> std::optional<
-            std::reference_wrapper<value_type>
+            std::reference_wrapper<const value_type>
         > {
             if (this->max == nullptr) {
                 return std::nullopt;
             }
-            return std::ref(this->max->value);
+            return std::cref(this->max->value);
         }
     };
 
