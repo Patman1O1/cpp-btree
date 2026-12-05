@@ -2861,6 +2861,173 @@ namespace collections::btree_testing {
         }
         
         // ── Methods Tests ───────────────────────────────────────────────────
+        TEST_F(btree_test, methods__get_allocator) {
+            // It returns a copy of the tree's `allocator_type`, even though
+            // the tree stores the allocator rebound to its node type.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const collections::btree<int>&>()
+                            .get_allocator()
+                    ),
+                    std::allocator<int>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const collections::btree<std::string>&>()
+                            .get_allocator()
+                    ),
+                    std::allocator<std::string>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<
+                            const collections::btree<
+                                int,
+                                std::less<int>,
+                                id_allocator<int>
+                            >&
+                        >().get_allocator()
+                    ),
+                    id_allocator<int>
+                >
+            );
+
+            // It never throws.
+            static_assert(
+                noexcept(
+                    std::declval<const collections::btree<int>&>()
+                        .get_allocator()
+                )
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<
+                        const collections::btree<
+                            int,
+                            std::less<int>,
+                            id_allocator<int>
+                        >&
+                    >().get_allocator()
+                )
+            );
+
+            // A default-constructed tree has a default-constructed
+            // allocator.
+            static_assert(
+                collections::btree<int>().get_allocator() ==
+                std::allocator<int>()
+            );
+
+            static_assert(
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                >().get_allocator() == id_allocator<int>()
+            );
+
+            // It returns the allocator the tree was built with...
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    std::less<int>(),
+                    id_allocator<int>(7)
+                ).get_allocator() == id_allocator<int>(7)
+            );
+
+            // ...and not some other one.
+            static_assert(
+                collections::btree<int, std::less<int>, id_allocator<int>>(
+                    id_allocator<int>(7)
+                ).get_allocator() != id_allocator<int>(8)
+            );
+
+            // It works on a const tree.
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > tree({5, 3, 8}, id_allocator<int>(7));
+                return tree.get_allocator() == id_allocator<int>(7);
+            }());
+
+            // Adding and removing elements doesn't change the allocator.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>> tree(
+                    id_allocator<int>(7)
+                );
+                static_cast<void>(tree.emplace(5));
+                static_cast<void>(tree.emplace(3));
+                const bool after_emplace =
+                    tree.get_allocator() == id_allocator<int>(7);
+                tree.clear();
+                return after_emplace &&
+                    tree.get_allocator() == id_allocator<int>(7);
+            }());
+
+            // Calling it more than once gives the same allocator each time.
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > tree({5, 3, 8}, id_allocator<int>(7));
+                return tree.get_allocator() == tree.get_allocator();
+            }());
+
+            // The result is a copy: changing it doesn't change the tree's.
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > tree({5, 3, 8}, id_allocator<int>(7));
+                id_allocator<int> copy = tree.get_allocator();
+                copy.id = 9;
+                return copy == id_allocator<int>(9) &&
+                    tree.get_allocator() == id_allocator<int>(7);
+            }());
+
+            // The result can allocate memory of its own.
+            static_assert([] {
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > tree({5, 3, 8}, id_allocator<int>(7));
+                id_allocator<int> allocator = tree.get_allocator();
+                int* const memory = allocator.allocate(3);
+                std::construct_at(memory, 42);
+                const bool stored = *memory == 42;
+                std::destroy_at(memory);
+                allocator.deallocate(memory, 3);
+                return stored;
+            }());
+
+            // Strings work too.
+            const collections::btree<
+                std::string,
+                std::less<std::string>,
+                id_allocator<std::string>
+            > words({"pear", "apple", "fig"}, id_allocator<std::string>(7));
+
+            EXPECT_EQ(words.get_allocator(), id_allocator<std::string>(7));
+            EXPECT_EQ(words.size(), 3);
+        }
 
     } // namespace btree
 
