@@ -1530,14 +1530,14 @@ namespace collections {
 
     // TODO: Need to implement
     template<typename T, typename Comp, typename Alloc, typename U = T>
-    constexpr typename btree<T, Comp, Alloc>::size_type erase(
+    constexpr btree<T, Comp, Alloc>::size_type erase(
         btree<T, Comp, Alloc>& tree,
         const U& value
     );
 
     // TODO: Need to implement
     template<typename T, typename Comp, typename Alloc, typename Pred>
-    constexpr typename btree<T, Comp, Alloc>::size_type erase_if(
+    constexpr btree<T, Comp, Alloc>::size_type erase_if(
         btree<T, Comp, Alloc>& tree,
         Pred pred
     );
