@@ -999,7 +999,6 @@ namespace collections {
         }
 
         // ── Methods ─────────────────────────────────────────────────────────
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto get_allocator() const noexcept -> allocator_type {
             return allocator_type(this->alloc);
