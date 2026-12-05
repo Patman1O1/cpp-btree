@@ -729,7 +729,23 @@ namespace collections {
             constexpr ~node_type() noexcept { this->destroy(); }
 
         private:
+            // ── Constructors (Private) ──────────────────────────────────────
+            // Takes ownership of `ptr`, a node already unlinked from a tree,
+            // along with the allocator that made it.
+            constexpr node_type(
+                const pointer ptr,
+                const allocator_type& alloc
+            ) noexcept : ptr(ptr), alloc(alloc) {}
+
             // ── Methods (Private) ───────────────────────────────────────────
+            // Gives up ownership of the node without destroying it, leaving
+            // the handle empty. Used when a tree takes the node over.
+            [[nodiscard]]
+            constexpr auto release() noexcept -> pointer {
+                this->alloc.reset();
+                return std::exchange(this->ptr, nullptr);
+            }
+
             constexpr void destroy() noexcept {
                 if (this->ptr != nullptr) {
                     ator_traits::destroy(
@@ -1160,22 +1176,79 @@ namespace collections {
             }
         }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr auto insert(
             node_type&& node_handle
-        ) -> struct insert_return_type<iterator, node_type>;
+        ) -> struct insert_return_type<> {
+            // An empty handle has nothing to insert.
+            if (node_handle.empty()) {
+                return {
+                    .position = this->end(),
+                    .inserted = false,
+                    .node = node_type()
+                };
+            }
 
-        // TODO: Need to implement
+            // Link the handle's node in directly; no new node is made. If
+            // the comparator throws, the handle still owns its node.
+            const auto [position, inserted] = this->insert_node(
+                std::to_address(node_handle.ptr)
+            );
+
+            if (inserted) {
+                static_cast<void>(node_handle.release());
+                return {
+                    .position = iterator(position, this),
+                    .inserted = true,
+                    .node = node_type()
+                };
+            }
+
+            // An equivalent element is already in the tree, so the node is
+            // handed back.
+            return {
+                .position = iterator(position, this),
+                .inserted = false,
+                .node = std::move(node_handle)
+            };
+        }
+
+        // TODO: Need to test
         constexpr auto insert(
             const_iterator pos,
             node_type&& node_handle
-        ) -> iterator;
+        ) -> iterator {
+            // An empty handle has nothing to insert.
+            if (node_handle.empty()) {
+                return this->end();
+            }
 
-        // TODO: Need to implement
+            struct node* const node = std::to_address(node_handle.ptr);
+            struct node* const position = this->insert_node_at_hint(
+                pos.node,
+                node
+            );
+
+            // If an equivalent element was already there, the handle keeps
+            // its node.
+            if (position == node) {
+                static_cast<void>(node_handle.release());
+            }
+
+            return iterator(position, this);
+        }
+
+        // TODO: Need to test
         template<std::ranges::input_range R> requires(
             std::convertible_to<std::ranges::range_reference_t<R>, value_type>
         )
-        constexpr void insert_range(R&& rg);
+        constexpr void insert_range(R&& rg) {
+            for (auto&& value : rg) {
+                static_cast<void>(
+                    this->emplace(std::forward<decltype(value)>(value))
+                );
+            }
+        }
 
         // TODO: Need to implement
         constexpr auto erase(iterator pos) -> iterator requires(
@@ -1292,8 +1365,10 @@ namespace collections {
             std::is_nothrow_swappable_v<compare_type>
         );
 
-        // TODO: Need to implement
-        constexpr auto extract(const_iterator position) -> node_type;
+        // TODO: Need to test
+        constexpr auto extract(const_iterator position) -> node_type {
+            return node_type(this->extract_node(position.node), this->alloc);
+        }
 
         // TODO: Need to implement
         constexpr void merge(btree& other);
