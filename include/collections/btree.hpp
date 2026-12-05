@@ -1368,7 +1368,6 @@ namespace collections {
             this->sz = 0;
         }
 
-        // TODO: Need to test
         constexpr void swap(btree& other) noexcept(
             std::allocator_traits<allocator_type>::is_always_equal::value &&
             std::is_nothrow_swappable_v<compare_type>
