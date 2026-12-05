@@ -1135,11 +1135,29 @@ namespace collections {
             return iterator(position, this);
         }
 
-
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr auto insert(
             const_reference value
-        ) -> std::pair<iterator, bool>;
+        ) -> std::pair<iterator, bool> {
+            struct node* const node = this->construct_node(
+                std::in_place,
+                value
+            );
+
+            std::pair<struct node*, bool> result;
+            try {
+                result = this->insert_node(node);
+            } catch (...) {
+                this->destroy_node(node);
+                throw;
+            }
+
+            if (!result.second) {
+                this->destroy_node(node);
+            }
+
+            return {iterator(result.first, this), result.second};
+        }
 
         // TODO: Need to implement
         constexpr auto insert(value_type&& value) -> std::pair<iterator, bool>;
