@@ -1119,7 +1119,7 @@ namespace collections {
                 std::forward<Args>(args)...
             );
 
-            struct node* position = nullptr;
+            struct node* position;
             try {
                 position = this->insert_node_at_hint(hint.node, node);
             } catch (...) {
