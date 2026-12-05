@@ -1138,47 +1138,48 @@ namespace collections {
         constexpr auto insert(
             const_reference value
         ) -> std::pair<iterator, bool> {
-            struct node* const node = this->construct_node(
-                std::in_place,
-                value
-            );
-
-            std::pair<struct node*, bool> result;
-            try {
-                result = this->insert_node(node);
-            } catch (...) {
-                this->destroy_node(node);
-                throw;
-            }
-
-            if (!result.second) {
-                this->destroy_node(node);
-            }
-
-            return {iterator(result.first, this), result.second};
+            return this->emplace(value);
         }
 
-        // TODO: Need to implement
-        constexpr auto insert(value_type&& value) -> std::pair<iterator, bool>;
+        // TODO: Need to test
+        constexpr auto insert(
+            value_type&& value
+        ) -> std::pair<iterator, bool> {
+            return this->emplace(std::move(value));
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr auto insert(
             const_iterator pos,
             const_reference value
-        ) -> iterator;
+        ) -> iterator {
+            return this->emplace_hint(pos, value);
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         constexpr auto insert(
             const_iterator pos,
             value_type&& value
-        ) -> iterator;
+        ) -> iterator {
+            return this->emplace_hint(pos, std::move(value));
+        }
 
-        // TODO: Need to implement
+        // TODO: Need to test
         template<std::input_iterator InputIt>
-        constexpr void insert(InputIt first, InputIt last);
+        constexpr void insert(const InputIt first, const InputIt last) {
+            for (InputIt it = first; it != last; ++it) {
+                static_cast<void>(this->emplace(*it));
+            }
+        }
 
-        // TODO: Need to implement
-        constexpr void insert(std::initializer_list<value_type> values);
+        // TODO: Need to test
+        constexpr void insert(
+            const std::initializer_list<value_type> values
+        ) {
+            for (const_reference value : values) {
+                static_cast<void>(this->emplace(value));
+            }
+        }
 
         // TODO: Need to implement
         constexpr auto insert(
