@@ -1444,9 +1444,24 @@ namespace collections {
             this->merge(other);
         }
 
-        // TODO: Need to implement
         [[nodiscard]]
-        constexpr auto contains(const_reference value) const -> bool;
+        constexpr auto contains(const_reference value) const -> bool {
+            // Follow the one path down from the root that `value` would
+            // take if it were inserted.
+            const struct node* node = this->root;
+            while (node != nullptr) {
+                if (this->cmp(value, node->value)) {
+                    node = node->left;
+                } else if (this->cmp(node->value, value)) {
+                    node = node->right;
+                } else {
+                    // Neither comes before the other, so they're equivalent.
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // TODO: Need to implement
         constexpr auto equal_range(
