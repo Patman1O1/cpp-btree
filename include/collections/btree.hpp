@@ -923,35 +923,79 @@ namespace collections {
         constexpr ~btree() noexcept { this->clear(); }
         
         // ── Overloaded Operators ────────────────────────────────────────────
-        // TODO: Need to test
         constexpr auto operator=(const btree& other) -> btree& {
             // Protect against self-assignment.
-            if (this == &other) [[unlikely]] {
+            if (this == std::addressof(other)) [[unlikely]] {
                 return *this;
             }
 
+            // Free all nodes owned by `*this`.
             this->clear();
-            for (auto it = other.cbegin(); it != other.cend(); ++it) {
-                this->emplace(std::forward<value_type>(*it));
+
+            if constexpr (
+                ator_traits::propagate_on_container_copy_assignment::value
+            ) {
+                this->alloc = other.alloc;
             }
+
+            this->cmp = other.cmp;
+
+            for (const_reference value : other) {
+                static_cast<void>(this->emplace(value));
+            }
+
             return *this;
         }
 
-        // TODO: Need to test
         constexpr auto operator=(btree&& other) noexcept(
-            std::allocator_traits<allocator_type>::is_always_equal::value &&
+            ator_traits::is_always_equal::value &&
             std::is_nothrow_move_assignable_v<compare_type>
         ) -> btree& {
-            if (this == &other) [[unlikely]] {
+            // Protect against self-moving.
+            if (this == std::addressof(other)) [[unlikely]] {
                 return *this;
             }
 
-            this->root = std::exchange(other.root, nullptr);
-            this->min = std::exchange(other.min, nullptr);
-            this->max = std::exchange(other.max, nullptr);
-            this->sz = std::exchange(other.sz, 0);
-            this->alloc = std::exchange(other.alloc, allocator_type());
-            this->cmp = std::exchange(other.cmp, compare_type());
+            // Free all nodes owned by `*this`.
+            this->clear();
+
+            this->cmp = std::move(other.cmp);
+
+            if constexpr (
+                ator_traits::propagate_on_container_move_assignment::value
+            ) {
+                this->alloc = std::move(other.alloc);
+            }
+
+            if (
+                ator_traits::propagate_on_container_move_assignment::value ||
+                this->alloc == other.alloc
+            ) {
+                this->root = std::exchange(other.root, nullptr);
+                this->min = std::exchange(other.min, nullptr);
+                this->max = std::exchange(other.max, nullptr);
+                this->sz = std::exchange(other.sz, 0);
+            } else {
+                for (reference value : other) {
+                    static_cast<void>(this->emplace(std::move(value)));
+                }
+                other.clear();
+            }
+
+            return *this;
+        }
+
+        constexpr auto operator=(
+            const std::initializer_list<value_type> values
+        ) -> btree& {
+            // Free all nodes owned by `*this`.
+            this->clear();
+
+            // Construct a node for each value in `values`
+            // and insert the node into '*this'.
+            for (const_reference value : values) {
+                static_cast<void>(this->emplace(value));
+            }
 
             return *this;
         }
@@ -1365,6 +1409,49 @@ namespace collections {
         std::less<std::ranges::range_value_t<R>>,
         Alloc
     >;
+
+    // ── Operators ───────────────────────────────────────────────────────────
+    template<typename T, typename Compare, typename Allocator>
+    [[nodiscard]]
+    constexpr auto operator==(
+        const btree<T, Compare, Allocator>& lhs,
+        const btree<T, Compare, Allocator>& rhs
+    ) -> bool {
+        return lhs.size() == rhs.size() && 
+        std::equal(lhs.begin(), lhs.end(), rhs.begin());
+    }
+
+    template<typename T, typename Compare, typename Allocator>
+        requires requires(const T& value) {
+            { value < value } -> std::convertible_to<bool>;
+            { !(value < value) } -> std::convertible_to<bool>;
+        }
+    [[nodiscard]] constexpr auto operator<=>(
+        const btree<T, Compare, Allocator>& lhs,
+        const btree<T, Compare, Allocator>& rhs
+    ) {
+        return std::lexicographical_compare_three_way(
+            lhs.begin(),
+            lhs.end(),
+            rhs.begin(),
+            rhs.end(),
+            [](const T& left, const T& right) {
+                if constexpr (std::three_way_comparable<T>) {
+                    return left <=> right;
+                } else {
+                    if (left < right) {
+                        return std::weak_ordering::less;
+                    }
+
+                    if (right < left) {
+                        return std::weak_ordering::greater;
+                    }
+
+                    return std::weak_ordering::equivalent;
+                }
+            }
+        );
+    }
    
     // ── Functions ───────────────────────────────────────────────────────────
     // TODO: Need to implement
