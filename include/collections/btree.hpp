@@ -1022,7 +1022,6 @@ namespace collections {
             return this->root == nullptr;
         }
 
-        // TODO: Need to test
         template<typename... Args>
         constexpr auto emplace(Args&&... args) -> std::pair<iterator, bool> {
             struct node* const node = this->construct_node(
