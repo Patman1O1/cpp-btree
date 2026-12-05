@@ -4260,6 +4260,346 @@ namespace collections::btree_testing {
             EXPECT_EQ(compare_live, 0);
         }
 
+        TEST_F(btree_test, methods__insert_copy) {
+            // Compares pairs by their first member only, so two pairs can be
+            // "the same" to the tree while still being told apart.
+            struct by_first {
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const std::pair<int, int>& lhs,
+                    const std::pair<int, int>& rhs
+                ) const noexcept -> bool { return lhs.first < rhs.first; }
+            };
+
+            // Counts how many times it's copied.
+            struct copy_counter {
+                int value;
+
+                int* copies;
+
+                constexpr copy_counter(
+                    const int value,
+                    int* const copies
+                ) noexcept : value(value), copies(copies) {}
+
+                constexpr copy_counter(
+                    const copy_counter& other
+                ) noexcept : value(other.value), copies(other.copies) {
+                    ++*this->copies;
+                }
+
+                [[nodiscard]]
+                constexpr auto operator<(
+                    const copy_counter& other
+                ) const noexcept -> bool { return this->value < other.value; }
+            };
+
+            // It returns the position of the element and whether it was
+            // inserted. It can throw, since it allocates.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().insert(
+                            std::declval<const int&>()
+                        )
+                    ),
+                    std::pair<collections::btree<int>::iterator, bool>
+                >
+            );
+
+            static_assert(
+                !noexcept(
+                    std::declval<collections::btree<int>&>().insert(
+                        std::declval<const int&>()
+                    )
+                )
+            );
+
+            // A new value is inserted, and the iterator points at it.
+            static_assert([] {
+                collections::btree<int> tree;
+                const int value = 5;
+                const auto [position, inserted] = tree.insert(value);
+                return inserted &&
+                    position != tree.end() &&
+                    *position == 5 &&
+                    tree.size() == 1 &&
+                    to_vector(tree) == std::vector{5};
+            }());
+
+            // Each returned iterator points at its own value, in place in
+            // the tree.
+            static_assert([] {
+                collections::btree<int> tree{1, 3, 8};
+                const int value = 5;
+                const auto [position, inserted] = tree.insert(value);
+                return inserted &&
+                    *position == 5 &&
+                    *std::prev(position) == 3 &&
+                    *std::next(position) == 8 &&
+                    position == std::next(tree.begin(), 2);
+            }());
+
+            // Non-const lvalues are accepted too.
+            static_assert([] {
+                collections::btree<int> tree;
+                int value = 5;
+                const auto [position, inserted] = tree.insert(value);
+                return inserted && *position == 5 && value == 5;
+            }());
+
+            // A value the tree already holds isn't inserted again. The
+            // iterator points at the element that was already there. (At
+            // compile time, a leaked node for the rejected value would also
+            // fail this.)
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const int* const existing = &*std::next(tree.begin());
+                const int value = 5;
+                const auto [position, inserted] = tree.insert(value);
+                return !inserted &&
+                    &*position == existing &&
+                    tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // The element already there is kept, not replaced.
+            static_assert([] {
+                collections::btree<std::pair<int, int>, by_first> tree;
+                const std::pair<int, int> first(1, 10);
+                const std::pair<int, int> second(1, 20);
+                static_cast<void>(tree.insert(first));
+                const auto [position, inserted] = tree.insert(second);
+                return !inserted &&
+                    position->second == 10 &&
+                    tree.size() == 1;
+            }());
+
+            // New minimums and maximums are tracked; values in between
+            // leave them alone.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                const int three = 3;
+                const int eight = 8;
+                const int four = 4;
+                static_cast<void>(tree.insert(three));
+                const bool new_min = tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 5;
+                static_cast<void>(tree.insert(eight));
+                const bool new_max = tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+                static_cast<void>(tree.insert(four));
+                return new_min &&
+                    new_max &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Many values in a scrambled order come out sorted.
+            static_assert([] {
+                collections::btree<int> tree;
+                bool every_iterator_right = true;
+                for (int i = 0; i < 100; ++i) {
+                    // 37 and 100 share no factors, so this visits every
+                    // value from 0 to 99 once.
+                    const int value = (i * 37) % 100;
+                    const auto [position, inserted] = tree.insert(value);
+                    every_iterator_right = every_iterator_right &&
+                        inserted &&
+                        *position == value;
+                }
+                std::vector<int> expected;
+                for (int i = 0; i < 100; ++i) {
+                    expected.push_back(i);
+                }
+                return every_iterator_right &&
+                    tree.size() == 100 &&
+                    to_vector(tree) == expected;
+            }());
+
+            // The tree's comparator decides the order and what counts as the
+            // same value.
+            static_assert([] {
+                auto tree = collections::btree<int, std::greater<int>>(
+                    std::greater<int>()
+                );
+                for (const int value : {5, 3, 8}) {
+                    static_cast<void>(tree.insert(value));
+                }
+                const int value = 3;
+                const auto [position, inserted] = tree.insert(value);
+                return !inserted &&
+                    *position == 3 &&
+                    to_vector(tree) == std::vector{8, 5, 3};
+            }());
+
+            // The value is copied exactly once into its node...
+            static_assert([] {
+                int copies = 0;
+                collections::btree<copy_counter> tree;
+                const copy_counter value(5, &copies);
+                const auto [position, inserted] = tree.insert(value);
+                return inserted && copies == 1 && position->value == 5;
+            }());
+
+            // ...so the tree's element is a separate object from the
+            // argument, and changing one doesn't change the other.
+            static_assert([] {
+                collections::btree<std::pair<int, int>, by_first> tree;
+                std::pair<int, int> value(1, 10);
+                const auto [position, inserted] = tree.insert(value);
+                value.second = 20;
+                return inserted &&
+                    &*position != &value &&
+                    position->second == 10;
+            }());
+
+            // Every node comes from the tree's allocator, and a rejected
+            // value's node is given back.
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >(counting_allocator<int>(&live));
+                    const int five = 5;
+                    const int three = 3;
+                    static_cast<void>(tree.insert(five));
+                    static_cast<void>(tree.insert(three));
+                    const bool two = live == 2;
+                    static_cast<void>(tree.insert(five));
+                    if (!two || live != 2) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Strings are copied, not moved out of the argument.
+            const std::string word = "pear";
+            collections::btree<std::string> words;
+            const auto [position, inserted] = words.insert(word);
+
+            EXPECT_TRUE(inserted);
+            EXPECT_EQ(*position, "pear");
+            EXPECT_EQ(word, "pear");
+            EXPECT_NE(position->data(), word.data());
+
+            std::string other = "apple";
+            static_cast<void>(words.insert(other));
+
+            EXPECT_EQ(other, "apple");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"apple", "pear"})
+            );
+
+            // If copying the element throws, the tree is left as it was and
+            // the node's memory is given back.
+            struct picky {
+                int value;
+
+                const bool* armed;
+
+                picky(
+                    const int value,
+                    const bool* const armed
+                ) noexcept : value(value), armed(armed) {}
+
+                picky(
+                    const picky& other
+                ) : value(other.value), armed(other.armed) {
+                    if (*this->armed) {
+                        throw std::invalid_argument("copy");
+                    }
+                }
+
+                [[nodiscard]]
+                auto operator<(const picky& other) const noexcept -> bool {
+                    return this->value < other.value;
+                }
+            };
+
+            bool copy_armed = false;
+            int picky_live = 0;
+            {
+                auto tree = collections::btree<
+                    picky,
+                    std::less<picky>,
+                    counting_allocator<picky>
+                >(counting_allocator<picky>(&picky_live));
+                const picky one(1, &copy_armed);
+                const picky two(2, &copy_armed);
+                const picky three(3, &copy_armed);
+                static_cast<void>(tree.insert(one));
+                static_cast<void>(tree.insert(two));
+
+                copy_armed = true;
+                EXPECT_THROW(
+                    static_cast<void>(tree.insert(three)),
+                    std::invalid_argument
+                );
+                copy_armed = false;
+
+                EXPECT_EQ(tree.size(), 2);
+                EXPECT_EQ(picky_live, 2);
+                EXPECT_EQ(tree.minimum()->get().value, 1);
+                EXPECT_EQ(tree.maximum()->get().value, 2);
+            }
+            EXPECT_EQ(picky_live, 0);
+
+            // If the comparator throws, the tree is left as it was and the
+            // new node is destroyed.
+            struct throwing_compare {
+                const bool* armed;
+
+                [[nodiscard]]
+                auto operator()(const int lhs, const int rhs) const -> bool {
+                    if (*this->armed) {
+                        throw std::runtime_error("compare");
+                    }
+                    return lhs < rhs;
+                }
+            };
+
+            bool armed = false;
+            int compare_live = 0;
+            {
+                collections::btree<
+                    int,
+                    throwing_compare,
+                    counting_allocator<int>
+                > tree(
+                    throwing_compare{&armed},
+                    counting_allocator<int>(&compare_live)
+                );
+                for (const int value : {5, 3, 8}) {
+                    static_cast<void>(tree.insert(value));
+                }
+
+                const int four = 4;
+                armed = true;
+                EXPECT_THROW(
+                    static_cast<void>(tree.insert(four)),
+                    std::runtime_error
+                );
+                armed = false;
+
+                EXPECT_EQ(compare_live, 3);
+                EXPECT_EQ(tree.size(), 3);
+                EXPECT_EQ(to_vector(tree), (std::vector<int>{3, 5, 8}));
+                EXPECT_EQ(tree.minimum()->get(), 3);
+                EXPECT_EQ(tree.maximum()->get(), 8);
+
+                // The tree still works afterwards.
+                EXPECT_TRUE(tree.insert(four).second);
+                EXPECT_EQ(to_vector(tree), (std::vector<int>{3, 4, 5, 8}));
+            }
+            EXPECT_EQ(compare_live, 0);
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
