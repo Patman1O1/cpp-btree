@@ -1141,14 +1141,12 @@ namespace collections {
             return this->emplace(value);
         }
 
-        // TODO: Need to test
         constexpr auto insert(
             value_type&& value
         ) -> std::pair<iterator, bool> {
             return this->emplace(std::move(value));
         }
 
-        // TODO: Need to test
         constexpr auto insert(
             const_iterator pos,
             const_reference value
@@ -1156,7 +1154,6 @@ namespace collections {
             return this->emplace_hint(pos, value);
         }
 
-        // TODO: Need to test
         constexpr auto insert(
             const_iterator pos,
             value_type&& value
@@ -1164,7 +1161,6 @@ namespace collections {
             return this->emplace_hint(pos, std::move(value));
         }
 
-        // TODO: Need to test
         template<std::input_iterator InputIt>
         constexpr void insert(const InputIt first, const InputIt last) {
             for (InputIt it = first; it != last; ++it) {
@@ -1172,7 +1168,6 @@ namespace collections {
             }
         }
 
-        // TODO: Need to test
         constexpr void insert(
             const std::initializer_list<value_type> values
         ) {
