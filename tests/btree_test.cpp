@@ -2,8 +2,10 @@
 #include <cstddef>
 
 // ISO C++ Includes
+#include <array>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <ranges>
 #include <sstream>
@@ -146,6 +148,54 @@ namespace collections::btree_testing {
         // assigned or swapped.
         template<typename T>
         using propagating_allocator = id_allocator<T, std::true_type>;
+
+        // ── `struct limited_allocator` Definition ───────────────────────────
+        // An allocator that reports a fixed `max_size()`, so a test can tell
+        // whether a btree asks its allocator for its limit.
+        template<typename T, std::size_t Limit>
+        struct limited_allocator {
+            // ── Aliases ─────────────────────────────────────────────────────
+            using value_type = T;
+
+            // Spelled out because `std::allocator_traits` can only rebind
+            // allocators whose template parameters are all types.
+            template<typename U>
+            struct rebind {
+                using other = limited_allocator<U, Limit>;
+            };
+
+            // ── Constructors ────────────────────────────────────────────────
+            constexpr limited_allocator() noexcept = default;
+
+            template<typename U>
+            constexpr limited_allocator(
+                const limited_allocator<U, Limit>&
+            ) noexcept {}
+
+            // ── Operators ───────────────────────────────────────────────────
+            [[nodiscard]]
+            constexpr auto operator==(
+                const limited_allocator&
+            ) const noexcept -> bool = default;
+
+            // ── Methods ─────────────────────────────────────────────────────
+            [[nodiscard]]
+            constexpr auto allocate(const std::size_t n) -> value_type* {
+                return std::allocator<value_type>().allocate(n);
+            }
+
+            constexpr void deallocate(
+                value_type* const p,
+                const std::size_t n
+            ) noexcept {
+                std::allocator<value_type>().deallocate(p, n);
+            }
+
+            [[nodiscard]]
+            constexpr auto max_size() const noexcept -> std::size_t {
+                return Limit;
+            }
+        };
 
         // ── Functions ───────────────────────────────────────────────────────
         // Collects a btree's elements in iteration order.
@@ -3170,6 +3220,137 @@ namespace collections::btree_testing {
 
             words.clear();
             EXPECT_EQ(words.size(), 0);
+        }
+
+        TEST_F(btree_test, methods__max_size) {
+            // It returns the tree's `size_type`, never throws, and works on a
+            // const tree.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<const collections::btree<int>&>()
+                            .max_size()
+                    ),
+                    collections::btree<int>::size_type
+                >
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<const collections::btree<int>&>().max_size()
+                )
+            );
+
+            // It's large...
+            static_assert(collections::btree<int>().max_size() > 1'000'000);
+
+            // ...but never more than `difference_type` can count, so the
+            // distance between any two iterators fits.
+            static_assert(
+                collections::btree<int>().max_size() <=
+                static_cast<std::size_t>(
+                    std::numeric_limits<std::ptrdiff_t>::max()
+                )
+            );
+
+            // Each element takes a whole node (the value plus three
+            // pointers), so the limit is lower than for bare values.
+            static_assert(
+                collections::btree<int>().max_size() <=
+                std::numeric_limits<std::size_t>::max() /
+                    (sizeof(int) + 3 * sizeof(void*))
+            );
+
+            static_assert(
+                collections::btree<int>().max_size() <
+                std::allocator_traits<std::allocator<int>>::max_size(
+                    std::allocator<int>()
+                )
+            );
+
+            // Bigger elements mean bigger nodes, so fewer of them fit.
+            static_assert(
+                collections::btree<std::array<char, 1000>>().max_size() <
+                collections::btree<int>().max_size()
+            );
+
+            static_assert(
+                collections::btree<std::string>().max_size() <
+                collections::btree<int>().max_size()
+            );
+
+            // It's the allocator's limit when that's the smaller one...
+            static_assert(
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    limited_allocator<int, 10>
+                >().max_size() == 10
+            );
+
+            static_assert(
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    limited_allocator<int, 0>
+                >().max_size() == 0
+            );
+
+            // ...and `difference_type`'s limit when the allocator's is
+            // larger.
+            static_assert(
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    limited_allocator<
+                        int,
+                        std::numeric_limits<std::size_t>::max()
+                    >
+                >().max_size() ==
+                static_cast<std::size_t>(
+                    std::numeric_limits<std::ptrdiff_t>::max()
+                )
+            );
+
+            // It doesn't depend on what the tree holds.
+            static_assert([] {
+                collections::btree<int> tree;
+                const std::size_t empty_limit = tree.max_size();
+                static_cast<void>(tree.emplace(5));
+                static_cast<void>(tree.emplace(3));
+                const std::size_t filled_limit = tree.max_size();
+                tree.clear();
+                return empty_limit == filled_limit &&
+                    tree.max_size() == empty_limit;
+            }());
+
+            // Every tree of the same type has the same limit.
+            static_assert(
+                collections::btree<int>({5, 3, 8, 1, 4}).max_size() ==
+                collections::btree<int>().max_size()
+            );
+
+            static_assert(
+                collections::btree<int, std::greater<int>>(
+                    std::greater<int>()
+                ).max_size() ==
+                collections::btree<int>().max_size()
+            );
+
+            // The tree's size never goes past it.
+            static_assert([] {
+                const collections::btree<int> tree{5, 3, 8, 1, 4};
+                return tree.size() <= tree.max_size();
+            }());
+
+            // It works at runtime too.
+            const collections::btree<std::string> words{"pear", "apple"};
+
+            EXPECT_GT(words.max_size(), words.size());
+            EXPECT_EQ(
+                words.max_size(),
+                collections::btree<std::string>().max_size()
+            );
         }
 
     } // namespace btree
