@@ -213,20 +213,6 @@ namespace collections {
         [[no_unique_address]]
         compare_type cmp;
 
-        // ── Functions ───────────────────────────────────────────────────────
-        [[nodiscard]]
-        static auto current_error_code() noexcept -> std::error_code {
-            try {
-                throw;
-            } catch (const std::bad_alloc&) {
-                return std::make_error_code(std::errc::not_enough_memory);
-            } catch (const std::system_error& e) {
-                return e.code();
-            } catch (...) {
-                return std::make_error_code(std::errc::invalid_argument);
-            }
-        }
-
         // ── Methods (Private) ───────────────────────────────────────────────
         template<typename... Args>
         [[nodiscard]]
