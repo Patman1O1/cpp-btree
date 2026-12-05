@@ -274,6 +274,13 @@ namespace collections::btree_testing {
             tree.insert_range(std::forward<R>(range));
         };
 
+        // Whether `extract()` can be called on a tree of type `Tree`, which
+        // may be `const`.
+        template<typename Tree>
+        concept can_extract = requires(Tree& tree) {
+            tree.extract(tree.cbegin());
+        };
+
         // ── Constants ───────────────────────────────────────────────────────
         // Unsorted input with no repeated values.
         constexpr int distinct_ints[] = {5, 3, 8, 1, 4};
@@ -8124,6 +8131,300 @@ namespace collections::btree_testing {
             ASSERT_EQ(others.size(), 1);
             EXPECT_EQ(others.begin()->get(), one);
             EXPECT_EQ(**others.begin(), 1);
+        }
+
+        TEST_F(btree_test, methods__extract) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // It takes a `const_iterator` and gives back a node handle. A
+            // plain `iterator` converts.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_tree&>().extract(
+                            std::declval<int_const_iterator>()
+                        )
+                    ),
+                    int_node_type
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<int_tree&>().extract(
+                            std::declval<int_iterator>()
+                        )
+                    ),
+                    int_node_type
+                >
+            );
+
+            // It can't be called on a `const` tree.
+            static_assert(can_extract<int_tree>);
+
+            static_assert(!can_extract<const int_tree>);
+
+            // The handle holds the element, and the tree keeps the rest in
+            // order with its size, smallest and largest value up to date.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                auto handle = tree.extract(std::next(tree.cbegin()));
+                return !handle.empty() &&
+                    static_cast<bool>(handle) &&
+                    *handle == 3 &&
+                    to_vector(tree) == std::vector{1, 4, 5, 8} &&
+                    tree.size() == 4 &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Any element can be taken out of any shape of tree: the root,
+            // a leaf, the smallest, the largest, and nodes with one or two
+            // children. The rest can still be walked both ways.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    for (int value = 1; value <= 7; ++value) {
+                        collections::btree<int> tree(
+                            std::begin(order),
+                            std::end(order)
+                        );
+                        auto position = tree.cbegin();
+                        while (*position != value) {
+                            ++position;
+                        }
+                        auto handle = tree.extract(position);
+
+                        std::vector<int> expected;
+                        for (int other = 1; other <= 7; ++other) {
+                            if (other != value) {
+                                expected.push_back(other);
+                            }
+                        }
+                        const std::vector<int> backward(
+                            expected.rbegin(),
+                            expected.rend()
+                        );
+
+                        if (*handle != value ||
+                            tree.size() != 6 ||
+                            to_vector(tree) != expected ||
+                            std::vector<int>(tree.rbegin(), tree.rend()) !=
+                                backward ||
+                            tree.minimum()->get() != expected.front() ||
+                            tree.maximum()->get() != expected.back() ||
+                            *std::prev(tree.end()) != expected.back()) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // Taking out the smallest and largest elements one at a time
+            // keeps the ends right all the way down, and leaves the tree
+            // empty in every way that can be asked.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                std::vector<int> taken;
+                while (!tree.empty()) {
+                    const bool from_front = tree.size() % 2 == 1;
+                    auto handle = tree.extract(
+                        from_front ? tree.cbegin() : std::prev(tree.cend())
+                    );
+                    taken.push_back(*handle);
+                    if (!tree.empty() &&
+                        (tree.minimum()->get() != *tree.begin() ||
+                            tree.maximum()->get() != *tree.rbegin())) {
+                        return false;
+                    }
+                }
+                return taken == std::vector{1, 7, 2, 6, 3, 5, 4} &&
+                    tree.size() == 0 &&
+                    tree.begin() == tree.end() &&
+                    tree.rbegin() == tree.rend() &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value();
+            }());
+
+            // The node changes hands rather than being copied: the element
+            // stays at the same address.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto position = std::next(tree.cbegin());
+                const int* const address = std::addressof(*position);
+                auto handle = tree.extract(position);
+                return std::addressof(*handle) == address;
+            }());
+
+            // Nothing is allocated or freed until the handle lets go of the
+            // node. (At compile time, a node lost or freed twice would also
+            // fail this.)
+            static_assert([] {
+                int live = 0;
+                using tree_type = collections::btree<
+                    int,
+                    std::less<int>,
+                    counting_allocator<int>
+                >;
+                tree_type tree({5, 3, 8}, counting_allocator<int>(&live));
+                {
+                    auto handle = tree.extract(tree.cbegin());
+                    if (live != 3 || tree.size() != 2) {
+                        return false;
+                    }
+                }
+                return live == 2;
+            }());
+
+            // The handle can outlive the tree it came from, and still frees
+            // its node.
+            static_assert([] {
+                int live = 0;
+                using tree_type = collections::btree<
+                    int,
+                    std::less<int>,
+                    counting_allocator<int>
+                >;
+                tree_type::node_type handle;
+                {
+                    tree_type tree({5, 3, 8}, counting_allocator<int>(&live));
+                    handle = tree.extract(std::next(tree.cbegin()));
+                }
+                const bool kept = live == 1 && *handle == 5;
+                handle = tree_type::node_type();
+                return kept && live == 0;
+            }());
+
+            // It doesn't need to compare anything.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> tree(
+                    {5, 3, 8, 1, 4},
+                    counting_compare{&count}
+                );
+                count = 0;
+                auto handle = tree.extract(tree.cbegin());
+                return count == 0 && *handle == 1;
+            }());
+
+            // Iterators to the other elements stay valid.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                const auto first = tree.begin();
+                const auto five = std::next(tree.begin(), 4);
+                const auto last = std::prev(tree.end());
+                auto handle = tree.extract(std::next(tree.cbegin(), 3));
+                std::vector<int> walked;
+                for (auto it = first; it != tree.end(); ++it) {
+                    walked.push_back(*it);
+                }
+                return *handle == 4 &&
+                    *first == 1 &&
+                    *five == 5 &&
+                    *last == 7 &&
+                    std::prev(five) == std::next(tree.begin(), 2) &&
+                    walked == std::vector{1, 2, 3, 5, 6, 7};
+            }());
+
+            // The tree keeps its comparator and allocator, and works as
+            // before afterwards.
+            static_assert([] {
+                collections::btree<int, id_compare, id_allocator<int>> tree(
+                    {5, 3, 8, 1, 4},
+                    id_compare{42},
+                    id_allocator<int>(7)
+                );
+                auto handle = tree.extract(std::next(tree.cbegin(), 2));
+                const bool kept = tree.comp().id == 42 &&
+                    tree.get_allocator() == id_allocator<int>(7);
+                static_cast<void>(tree.insert(6));
+                static_cast<void>(tree.insert(0));
+                static_cast<void>(tree.erase(std::next(tree.cbegin())));
+                return kept &&
+                    *handle == 4 &&
+                    to_vector(tree) == std::vector{0, 3, 5, 6, 8} &&
+                    tree.minimum()->get() == 0 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // The element can be changed while it's out of the tree, then
+            // put back where its new value belongs, without making a new
+            // node.
+            static_assert([] {
+                int live = 0;
+                using tree_type = collections::btree<
+                    int,
+                    std::less<int>,
+                    counting_allocator<int>
+                >;
+                tree_type tree({5, 3, 8}, counting_allocator<int>(&live));
+                auto handle = tree.extract(tree.cbegin());
+                const int* const address = std::addressof(*handle);
+                *handle = 10;
+                const auto result = tree.insert(std::move(handle));
+                return result.inserted &&
+                    *result.position == 10 &&
+                    std::addressof(*result.position) == address &&
+                    handle.empty() &&
+                    to_vector(tree) == std::vector{5, 8, 10} &&
+                    tree.maximum()->get() == 10 &&
+                    live == 3;
+            }());
+
+            // It can also be moved into another tree.
+            static_assert([] {
+                collections::btree<int> source{5, 3, 8};
+                collections::btree<int> target{1, 9};
+                const auto result = target.insert(
+                    source.extract(std::next(source.cbegin()))
+                );
+                return result.inserted &&
+                    to_vector(source) == std::vector{3, 8} &&
+                    to_vector(target) == std::vector{1, 5, 9};
+            }());
+
+            // Other trees, even copies, are left alone.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int> copy(tree);
+                auto handle = tree.extract(tree.cbegin());
+                return to_vector(tree) == std::vector{5, 8} &&
+                    to_vector(copy) == std::vector{3, 5, 8};
+            }());
+
+            // Strings and move-only elements can be taken out too, and moved
+            // out of the handle.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+            auto word = words.extract(std::next(words.cbegin()));
+
+            EXPECT_EQ(*word, "fig");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"apple", "pear"})
+            );
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            static_cast<void>(pointers.insert(std::make_unique<int>(1)));
+            const int* const one = pointers.begin()->get();
+            auto handle = pointers.extract(pointers.cbegin());
+            const std::unique_ptr<int> owned = std::move(*handle);
+
+            EXPECT_TRUE(pointers.empty());
+            EXPECT_EQ(owned.get(), one);
+            EXPECT_EQ(*owned, 1);
         }
 
         TEST_F(btree_test, methods__begin) {
