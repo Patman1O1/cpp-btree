@@ -7718,6 +7718,414 @@ namespace collections::btree_testing {
             EXPECT_EQ(live, 0);
         }
 
+        TEST_F(btree_test, methods__swap) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Orders values either way, so a test can tell which comparator
+            // a tree ends up with by where new values land.
+            struct direction_compare {
+                bool descending;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return this->descending ? rhs < lhs : lhs < rhs;
+                }
+            };
+
+            // A comparator that could throw while being moved, so swapping
+            // two of them could throw too.
+            struct throwing_move_compare {
+                constexpr throwing_move_compare() noexcept = default;
+
+                constexpr throwing_move_compare(
+                    const throwing_move_compare&
+                ) noexcept(false) = default;
+
+                constexpr throwing_move_compare(
+                    throwing_move_compare&&
+                ) noexcept(false) = default;
+
+                constexpr auto operator=(
+                    const throwing_move_compare&
+                ) noexcept(false) -> throwing_move_compare& = default;
+
+                constexpr auto operator=(
+                    throwing_move_compare&&
+                ) noexcept(false) -> throwing_move_compare& = default;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool { return lhs < rhs; }
+            };
+
+            // It returns nothing.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().swap(
+                            std::declval<collections::btree<int>&>()
+                        )
+                    ),
+                    void
+                >
+            );
+
+            // It can't throw when the allocators are always equal and the
+            // comparators can be swapped without throwing.
+            static_assert(
+                noexcept(
+                    std::declval<collections::btree<int>&>().swap(
+                        std::declval<collections::btree<int>&>()
+                    )
+                )
+            );
+
+            static_assert(
+                noexcept(
+                    std::declval<collections::btree<int, id_compare>&>().swap(
+                        std::declval<collections::btree<int, id_compare>&>()
+                    )
+                )
+            );
+
+            // Otherwise it might.
+            using id_alloc_tree =
+                collections::btree<int, std::less<int>, id_allocator<int>>;
+
+            static_assert(
+                !noexcept(
+                    std::declval<id_alloc_tree&>().swap(
+                        std::declval<id_alloc_tree&>()
+                    )
+                )
+            );
+
+            using propagating_tree = collections::btree<
+                int,
+                std::less<int>,
+                propagating_allocator<int>
+            >;
+
+            static_assert(
+                !noexcept(
+                    std::declval<propagating_tree&>().swap(
+                        std::declval<propagating_tree&>()
+                    )
+                )
+            );
+
+            using throwing_tree =
+                collections::btree<int, throwing_move_compare>;
+
+            static_assert(
+                !noexcept(
+                    std::declval<throwing_tree&>().swap(
+                        std::declval<throwing_tree&>()
+                    )
+                )
+            );
+
+            // Each tree ends up with the other's elements, size, smallest
+            // and largest value.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8, 1, 4};
+                collections::btree<int> b{20, 10};
+                a.swap(b);
+                return to_vector(a) == std::vector{10, 20} &&
+                    a.size() == 2 &&
+                    a.minimum()->get() == 10 &&
+                    a.maximum()->get() == 20 &&
+                    to_vector(b) == std::vector{1, 3, 4, 5, 8} &&
+                    b.size() == 5 &&
+                    b.minimum()->get() == 1 &&
+                    b.maximum()->get() == 8;
+            }());
+
+            // That works in reverse too.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8, 1, 4};
+                collections::btree<int> b{20, 10};
+                a.swap(b);
+                return std::vector<int>(a.rbegin(), a.rend()) ==
+                        std::vector{20, 10} &&
+                    std::vector<int>(b.rbegin(), b.rend()) ==
+                        std::vector{8, 5, 4, 3, 1} &&
+                    *std::prev(a.end()) == 20 &&
+                    *std::prev(b.end()) == 8;
+            }());
+
+            // Swapping with an empty tree moves everything across, and the
+            // tree left empty is empty in every way that can be asked.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8};
+                collections::btree<int> b;
+                a.swap(b);
+                return a.empty() &&
+                    a.size() == 0 &&
+                    a.begin() == a.end() &&
+                    !a.minimum().has_value() &&
+                    !a.maximum().has_value() &&
+                    to_vector(b) == std::vector{3, 5, 8} &&
+                    b.size() == 3 &&
+                    b.minimum()->get() == 3 &&
+                    b.maximum()->get() == 8;
+            }());
+
+            static_assert([] {
+                collections::btree<int> a;
+                collections::btree<int> b{5, 3, 8};
+                a.swap(b);
+                return to_vector(a) == std::vector{3, 5, 8} &&
+                    a.size() == 3 &&
+                    b.empty() &&
+                    b.begin() == b.end();
+            }());
+
+            // Swapping two empty trees leaves both empty.
+            static_assert([] {
+                collections::btree<int> a;
+                collections::btree<int> b;
+                a.swap(b);
+                return a.empty() && b.empty() && a.begin() == a.end();
+            }());
+
+            // Every shape of tree comes across whole.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> a(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    collections::btree<int> b{100};
+                    a.swap(b);
+                    if (to_vector(b) != std::vector{1, 2, 3, 4, 5, 6, 7} ||
+                        to_vector(a) != std::vector{100}) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Nodes change hands rather than being copied: each element
+            // stays at the same address.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8};
+                collections::btree<int> b{20};
+                const int* const smallest = std::addressof(*a.begin());
+                const int* const largest = std::addressof(*a.rbegin());
+                const int* const only = std::addressof(*b.begin());
+                a.swap(b);
+                return std::addressof(*b.begin()) == smallest &&
+                    std::addressof(*b.rbegin()) == largest &&
+                    std::addressof(*a.begin()) == only;
+            }());
+
+            // Nothing is allocated or freed. (At compile time, a node lost
+            // along the way would also fail this.)
+            static_assert([] {
+                int live = 0;
+                {
+                    using tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >;
+                    tree a({5, 3, 8, 1}, counting_allocator<int>(&live));
+                    tree b({20, 10}, counting_allocator<int>(&live));
+                    a.swap(b);
+                    if (live != 6) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // It doesn't need to compare anything.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> a(
+                    {5, 3, 8},
+                    counting_compare{&count}
+                );
+                collections::btree<int, counting_compare> b(
+                    {20, 10},
+                    counting_compare{&count}
+                );
+                count = 0;
+                a.swap(b);
+                return count == 0;
+            }());
+
+            // The comparators are swapped along with the elements.
+            static_assert([] {
+                collections::btree<int, id_compare> a({5, 3}, id_compare{1});
+                collections::btree<int, id_compare> b({9}, id_compare{2});
+                a.swap(b);
+                return a.comp().id == 2 && b.comp().id == 1;
+            }());
+
+            // So values added afterwards are ordered by the comparator that
+            // came with the elements.
+            static_assert([] {
+                collections::btree<int, direction_compare> a(
+                    {1, 2, 3},
+                    direction_compare{false}
+                );
+                collections::btree<int, direction_compare> b(
+                    {6, 5, 4},
+                    direction_compare{true}
+                );
+                a.swap(b);
+                static_cast<void>(a.insert(7));
+                static_cast<void>(a.insert(0));
+                static_cast<void>(b.insert(7));
+                static_cast<void>(b.insert(0));
+                return to_vector(a) == std::vector{7, 6, 5, 4, 0} &&
+                    a.minimum()->get() == 7 &&
+                    a.maximum()->get() == 0 &&
+                    to_vector(b) == std::vector{0, 1, 2, 3, 7} &&
+                    b.minimum()->get() == 0 &&
+                    b.maximum()->get() == 7;
+            }());
+
+            // Allocators that follow the elements are swapped too.
+            static_assert([] {
+                propagating_tree a({5, 3}, propagating_allocator<int>(1));
+                propagating_tree b({9}, propagating_allocator<int>(2));
+                a.swap(b);
+                return a.get_allocator() == propagating_allocator<int>(2) &&
+                    b.get_allocator() == propagating_allocator<int>(1) &&
+                    to_vector(a) == std::vector{9} &&
+                    to_vector(b) == std::vector{3, 5};
+            }());
+
+            // Swapping a tree with itself changes nothing.
+            static_assert([] {
+                collections::btree<int, id_compare> tree(
+                    {5, 3, 8, 1, 4},
+                    id_compare{42}
+                );
+                const int* const smallest = std::addressof(*tree.begin());
+                tree.swap(tree);
+                return to_vector(tree) == std::vector{1, 3, 4, 5, 8} &&
+                    tree.size() == 5 &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8 &&
+                    tree.comp().id == 42 &&
+                    std::addressof(*tree.begin()) == smallest;
+            }());
+
+            static_assert([] {
+                collections::btree<int> tree;
+                tree.swap(tree);
+                return tree.empty() && tree.begin() == tree.end();
+            }());
+
+            // Swapping twice puts everything back.
+            static_assert([] {
+                collections::btree<int, id_compare> a(
+                    {5, 3, 8},
+                    id_compare{1}
+                );
+                collections::btree<int, id_compare> b({20}, id_compare{2});
+                a.swap(b);
+                b.swap(a);
+                return to_vector(a) == std::vector{3, 5, 8} &&
+                    a.comp().id == 1 &&
+                    to_vector(b) == std::vector{20} &&
+                    b.comp().id == 2;
+            }());
+
+            // Iterators to elements stay valid, and now walk the other tree
+            // through to its end.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8};
+                collections::btree<int> b{20, 10};
+                auto first = a.begin();
+                const auto second = std::next(a.begin());
+                a.swap(b);
+                const bool same = *first == 3 &&
+                    *second == 5 &&
+                    first == b.begin() &&
+                    second == std::next(b.begin());
+                std::vector<int> walked;
+                for (; first != b.end(); ++first) {
+                    walked.push_back(*first);
+                }
+                return same && walked == std::vector{3, 5, 8};
+            }());
+
+            // Both trees work as normal afterwards.
+            static_assert([] {
+                collections::btree<int> a{5, 3, 8};
+                collections::btree<int> b{20, 10};
+                a.swap(b);
+                static_cast<void>(a.insert(15));
+                static_cast<void>(a.insert(30));
+                static_cast<void>(b.erase(b.begin()));
+                static_cast<void>(b.insert(1));
+                return to_vector(a) == std::vector{10, 15, 20, 30} &&
+                    a.size() == 4 &&
+                    a.maximum()->get() == 30 &&
+                    to_vector(b) == std::vector{1, 5, 8} &&
+                    b.size() == 3 &&
+                    b.minimum()->get() == 1;
+            }());
+
+            // Each tree frees what it ends up with. (At compile time, a node
+            // freed twice or not at all would also fail this.)
+            static_assert([] {
+                collections::btree<int> b{20, 10};
+                {
+                    collections::btree<int> a{5, 3, 8};
+                    a.swap(b);
+                }
+                return to_vector(b) == std::vector{3, 5, 8};
+            }());
+
+            // Strings and move-only elements come across too.
+            collections::btree<std::string> fruit{"pear", "apple", "fig"};
+            collections::btree<std::string> colours{"red", "blue"};
+            fruit.swap(colours);
+
+            EXPECT_EQ(
+                to_vector(fruit),
+                (std::vector<std::string>{"blue", "red"})
+            );
+            EXPECT_EQ(
+                to_vector(colours),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            collections::btree<std::unique_ptr<int>> others;
+            static_cast<void>(pointers.insert(std::make_unique<int>(1)));
+            const int* const one = pointers.begin()->get();
+            pointers.swap(others);
+
+            EXPECT_TRUE(pointers.empty());
+            ASSERT_EQ(others.size(), 1);
+            EXPECT_EQ(others.begin()->get(), one);
+            EXPECT_EQ(**others.begin(), 1);
+        }
+
         TEST_F(btree_test, methods__begin) {
             // A tree gives a mutable kind of iterator, and a `const` tree a
             // read-only one. Neither call can throw.
@@ -10938,8 +11346,7 @@ namespace collections::btree_testing {
                 int_node_type second;
                 first.swap(second);
                 const bool after_member = first.empty() && second.empty();
-                using std::swap;
-                swap(first, second);
+                std::swap(first, second);
                 first.swap(first);
                 return after_member && first.empty() && second.empty();
             }());
