@@ -428,6 +428,19 @@ namespace collections {
             return node;
         }
 
+        // Unlinks and destroys `node`, returning the node that came after
+        // it, or null if it was the last. Other nodes stay where they are,
+        // so iterators to them stay valid.
+        constexpr auto erase_node(
+            struct node* const node
+        ) noexcept -> struct node* {
+            // Find the next node first: `extract_node()` relinks the tree,
+            // but never moves or frees any node other than `node`.
+            struct node* const next = node->inorder_successor();
+            this->destroy_node(this->extract_node(node));
+            return next;
+        }
+
     public:
         // ── iterator ────────────────────────────────────────────────────────
         class iterator {
@@ -1247,19 +1260,31 @@ namespace collections {
             }
         }
 
-        // TODO: Need to implement
         constexpr auto erase(iterator pos) -> iterator requires(
             !std::same_as<iterator, const_iterator>
-        );
+        ) {
+            return this->erase(const_iterator(pos));
+        }
 
-        // TODO: Need to implement
-        constexpr auto erase(const_iterator pos) -> iterator;
+        constexpr auto erase(const_iterator pos) -> iterator {
+            return iterator(this->erase_node(pos.node), this);
+        }
 
-        // TODO: Need to implement
         constexpr auto erase(
             const_iterator first,
             const_iterator last
-        ) -> iterator;
+        ) -> iterator {
+            if (first == this->cbegin() && last == this->cend()) {
+                this->clear();
+                return this->end();
+            }
+
+            struct node* node = first.node;
+            while (node != last.node) {
+                node = this->erase_node(node);
+            }
+            return iterator(node, this);
+        }
 
         // TODO: Need to test
         constexpr auto begin() noexcept -> iterator {
