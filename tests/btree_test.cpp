@@ -77,10 +77,19 @@ namespace collections::btree_testing {
         // An allocator with state. Unlike `std::allocator`, two of these
         // only compare equal when their ids match, so a test can tell which
         // instance a btree is holding.
-        template<typename T>
+        //
+        // `Propagate` says whether the allocator follows the elements when a
+        // btree is assigned or swapped. By default it doesn't.
+        template<typename T, typename Propagate = std::false_type>
         struct id_allocator {
             // ── Aliases ─────────────────────────────────────────────────────────
             using value_type = T;
+
+            using propagate_on_container_copy_assignment = Propagate;
+
+            using propagate_on_container_move_assignment = Propagate;
+
+            using propagate_on_container_swap = Propagate;
 
             // ── Fields ──────────────────────────────────────────────────────────
             int id;
@@ -93,7 +102,7 @@ namespace collections::btree_testing {
             // Needed so the btree can rebind this to its node type and back.
             template<typename U>
             explicit constexpr id_allocator(
-                const id_allocator<U>& other
+                const id_allocator<U, Propagate>& other
             ) noexcept : id(other.id) {}
 
             constexpr id_allocator(const id_allocator&) = default;
@@ -132,6 +141,11 @@ namespace collections::btree_testing {
                 std::allocator<value_type>().deallocate(p, n);
             }
         };
+
+        // An `id_allocator` that follows the elements when a btree is
+        // assigned or swapped.
+        template<typename T>
+        using propagating_allocator = id_allocator<T, std::true_type>;
 
         // ── Functions ───────────────────────────────────────────────────────
         // Collects a btree's elements in iteration order.
@@ -2297,6 +2311,554 @@ namespace collections::btree_testing {
         }
 
         // ── Operator Tests ──────────────────────────────────────────────────
+        TEST_F(btree_test, operators__copy_assign) {
+            static_assert(std::is_copy_assignable_v<collections::btree<int>>);
+
+            static_assert(
+                std::is_copy_assignable_v<collections::btree<std::string>>
+            );
+
+            static_assert(
+                !std::is_trivially_copy_assignable_v<collections::btree<int>>
+            );
+
+            static_assert(
+                !std::is_trivially_copy_assignable_v<
+                    collections::btree<std::string>
+                >
+            );
+
+            // Assignment returns a reference to the tree assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>() =
+                        std::declval<const collections::btree<int>&>()
+                    ),
+                    collections::btree<int>&
+                >
+            );
+
+            static_assert([] {
+                collections::btree<int> tree;
+                const collections::btree<int> other{5, 3, 8};
+                return &(tree = other) == &tree;
+            }());
+
+            // Assigning to an empty tree copies every element.
+            static_assert([] {
+                collections::btree<int> tree;
+                const collections::btree<int> other{5, 3, 8, 1, 4};
+                tree = other;
+                return tree.size() == 5 &&
+                    to_vector(tree) == std::vector{1, 3, 4, 5, 8} &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // The old elements are replaced, not merged with the new ones.
+            // (At compile time, a leaked old node would also fail this.)
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                const collections::btree<int> other{5, 3, 8};
+                tree = other;
+                return tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Assigning an empty tree empties the tree.
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                const collections::btree<int> other;
+                tree = other;
+                return tree.empty() &&
+                    tree.size() == 0 &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value();
+            }());
+
+            // The tree gets nodes of its own...
+            static_assert([] {
+                collections::btree<int> tree;
+                const collections::btree<int> other{5, 3, 8};
+                tree = other;
+                return &*tree.begin() != &*other.begin();
+            }());
+
+            // ...so changing one doesn't change the other.
+            static_assert([] {
+                collections::btree<int> tree;
+                collections::btree<int> other{5, 3, 8};
+                tree = other;
+                static_cast<void>(tree.emplace(1));
+                static_cast<void>(other.emplace(9));
+                return to_vector(tree) == std::vector{1, 3, 5, 8} &&
+                    to_vector(other) == std::vector{3, 5, 8, 9};
+            }());
+
+            // Assigning a tree to itself leaves it unchanged.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int>& self = tree;
+                tree = self;
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Assignments can be chained.
+            static_assert([] {
+                collections::btree<int> first;
+                collections::btree<int> second;
+                const collections::btree<int> third{5, 3, 8};
+                first = second = third;
+                return to_vector(first) == std::vector{3, 5, 8} &&
+                    to_vector(second) == std::vector{3, 5, 8};
+            }());
+
+            // The comparator is copied.
+            static_assert([] {
+                collections::btree<int, id_compare> tree({1, 2}, id_compare{1});
+                const collections::btree<int, id_compare> other(
+                    {5, 3, 8},
+                    id_compare{42}
+                );
+                tree = other;
+                return tree.comp().id == 42;
+            }());
+
+            // An allocator that doesn't propagate stays with the tree, and
+            // it's the one that builds the new nodes.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>> tree(
+                    {1, 2},
+                    id_allocator<int>(7)
+                );
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    id_allocator<int>
+                > other({5, 3, 8}, id_allocator<int>(8));
+                tree = other;
+                return tree.get_allocator() == id_allocator<int>(7) &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // An allocator that propagates is copied along with the
+            // elements.
+            static_assert([] {
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    propagating_allocator<int>
+                > tree({1, 2}, propagating_allocator<int>(7));
+                const collections::btree<
+                    int,
+                    std::less<int>,
+                    propagating_allocator<int>
+                > other({5, 3, 8}, propagating_allocator<int>(8));
+                tree = other;
+                return tree.get_allocator() == propagating_allocator<int>(8) &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // Strings are copied, not moved out of the other tree.
+            collections::btree<std::string> tree{"kiwi"};
+            const collections::btree<std::string> other{"pear", "apple", "fig"};
+            tree = other;
+
+            EXPECT_EQ(
+                to_vector(tree),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_EQ(
+                to_vector(other),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+        }
+
+        TEST_F(btree_test, operators__move_assign) {
+            static_assert(std::is_move_assignable_v<collections::btree<int>>);
+
+            static_assert(
+                std::is_move_assignable_v<collections::btree<std::string>>
+            );
+
+            static_assert(
+                !std::is_trivially_move_assignable_v<collections::btree<int>>
+            );
+
+            static_assert(
+                !std::is_trivially_move_assignable_v<
+                    collections::btree<std::string>
+                >
+            );
+
+            // `noexcept` when any two allocators are always equal...
+            static_assert(
+                std::is_nothrow_move_assignable_v<collections::btree<int>>
+            );
+
+            static_assert(
+                std::is_nothrow_move_assignable_v<
+                    collections::btree<std::string>
+                >
+            );
+
+            // ...but not when unequal allocators force elements to be moved
+            // one at a time.
+            static_assert(
+                !std::is_nothrow_move_assignable_v<
+                    collections::btree<int, std::less<int>, id_allocator<int>>
+                >
+            );
+
+            // Assignment returns a reference to the tree assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>() =
+                        std::declval<collections::btree<int>&&>()
+                    ),
+                    collections::btree<int>&
+                >
+            );
+
+            static_assert([] {
+                collections::btree<int> tree;
+                collections::btree<int> other{5, 3, 8};
+                return &(tree = std::move(other)) == &tree;
+            }());
+
+            // The tree gets the elements, and the other one is left empty.
+            static_assert([] {
+                collections::btree<int> tree;
+                collections::btree<int> other{5, 3, 8, 1, 4};
+                tree = std::move(other);
+                return tree.size() == 5 &&
+                    to_vector(tree) == std::vector{1, 3, 4, 5, 8} &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8 &&
+                    other.empty() &&
+                    other.size() == 0 &&
+                    !other.minimum().has_value();
+            }());
+
+            // The old elements are freed and replaced. (At compile time, a
+            // leaked old node would also fail this.)
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                collections::btree<int> other{5, 3, 8};
+                tree = std::move(other);
+                return tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Assigning an empty tree empties the tree.
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                collections::btree<int> other;
+                tree = std::move(other);
+                return tree.empty() && !tree.minimum().has_value();
+            }());
+
+            // The nodes themselves are taken over, not copied.
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                collections::btree<int> other{5, 3, 8};
+                const int* const first = &*other.begin();
+                tree = std::move(other);
+                return &*tree.begin() == first;
+            }());
+
+            // The moved-from tree can still be used.
+            static_assert([] {
+                collections::btree<int> tree;
+                collections::btree<int> other{5, 3, 8};
+                tree = std::move(other);
+                static_cast<void>(other.emplace(1));
+                return to_vector(other) == std::vector{1} &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // Moving a tree into itself leaves it unchanged. (The standard
+            // doesn't require this, but this implementation checks for it.)
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                collections::btree<int>& self = tree;
+                tree = std::move(self);
+                return to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // The comparator moves with the elements.
+            static_assert([] {
+                collections::btree<int, id_compare> tree({1, 2}, id_compare{1});
+                collections::btree<int, id_compare> other(
+                    {5, 3, 8},
+                    id_compare{42}
+                );
+                tree = std::move(other);
+                return tree.comp().id == 42;
+            }());
+
+            // With an equal allocator that doesn't propagate, the nodes are
+            // taken over.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>> tree(
+                    {1, 2},
+                    id_allocator<int>(7)
+                );
+                collections::btree<int, std::less<int>, id_allocator<int>>
+                    other({5, 3, 8}, id_allocator<int>(7));
+                const int* const first = &*other.begin();
+                tree = std::move(other);
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    &*tree.begin() == first &&
+                    tree.get_allocator() == id_allocator<int>(7) &&
+                    other.empty();
+            }());
+
+            // With a different allocator that doesn't propagate, the tree
+            // keeps its own allocator and moves the elements into new nodes.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>> tree(
+                    {1, 2},
+                    id_allocator<int>(7)
+                );
+                collections::btree<int, std::less<int>, id_allocator<int>>
+                    other({5, 3, 8}, id_allocator<int>(8));
+                const int* const first = &*other.begin();
+                tree = std::move(other);
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8 &&
+                    &*tree.begin() != first &&
+                    tree.get_allocator() == id_allocator<int>(7) &&
+                    other.empty();
+            }());
+
+            // An allocator that propagates comes along, so the nodes are
+            // taken over even when the allocators differ.
+            static_assert([] {
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    propagating_allocator<int>
+                > tree({1, 2}, propagating_allocator<int>(7));
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    propagating_allocator<int>
+                > other({5, 3, 8}, propagating_allocator<int>(8));
+                const int* const first = &*other.begin();
+                tree = std::move(other);
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    &*tree.begin() == first &&
+                    tree.get_allocator() == propagating_allocator<int>(8) &&
+                    other.empty();
+            }());
+
+            // Move-only elements work with an equal allocator...
+            collections::btree<std::unique_ptr<int>> same;
+            static_cast<void>(same.emplace(std::make_unique<int>(1)));
+            static_cast<void>(same.emplace(std::make_unique<int>(2)));
+
+            collections::btree<std::unique_ptr<int>> to_same;
+            static_cast<void>(to_same.emplace(std::make_unique<int>(3)));
+            to_same = std::move(same);
+
+            EXPECT_EQ(to_same.size(), 2);
+            EXPECT_TRUE(same.empty());
+
+            // ...and with a different one, where each element is moved.
+            using pointer_tree = collections::btree<
+                std::unique_ptr<int>,
+                std::less<std::unique_ptr<int>>,
+                id_allocator<std::unique_ptr<int>>
+            >;
+
+            pointer_tree different(id_allocator<std::unique_ptr<int>>(8));
+            static_cast<void>(different.emplace(std::make_unique<int>(1)));
+            static_cast<void>(different.emplace(std::make_unique<int>(2)));
+
+            pointer_tree to_different(id_allocator<std::unique_ptr<int>>(7));
+            static_cast<void>(to_different.emplace(std::make_unique<int>(3)));
+            to_different = std::move(different);
+
+            EXPECT_EQ(to_different.size(), 2);
+            EXPECT_TRUE(different.empty());
+            EXPECT_EQ(
+                to_different.get_allocator(),
+                id_allocator<std::unique_ptr<int>>(7)
+            );
+
+            // Strings are moved, not copied.
+            collections::btree<std::string> tree{"kiwi"};
+            collections::btree<std::string> other{"pear", "apple", "fig"};
+            tree = std::move(other);
+
+            EXPECT_EQ(
+                to_vector(tree),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_TRUE(other.empty());
+        }
+
+        TEST_F(btree_test, operators__init_list_assign) {
+            static_assert(
+                std::is_assignable_v<
+                    collections::btree<int>&,
+                    std::initializer_list<int>
+                >
+            );
+
+            static_assert(
+                std::is_assignable_v<
+                    collections::btree<std::string>&,
+                    std::initializer_list<std::string>
+                >
+            );
+
+            // Only lists of the tree's own element type are accepted.
+            static_assert(
+                !std::is_assignable_v<
+                    collections::btree<int>&,
+                    std::initializer_list<std::string>
+                >
+            );
+
+            // Assignment returns a reference to the tree assigned to.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>() =
+                        std::declval<std::initializer_list<int>>()
+                    ),
+                    collections::btree<int>&
+                >
+            );
+
+            static_assert([] {
+                collections::btree<int> tree;
+                return &(tree = {5, 3, 8}) == &tree;
+            }());
+
+            // Assigning to an empty tree inserts every element, in sorted
+            // order.
+            static_assert([] {
+                collections::btree<int> tree;
+                tree = {5, 3, 8, 1, 4};
+                return tree.size() == 5 &&
+                    to_vector(tree) == std::vector{1, 3, 4, 5, 8} &&
+                    tree.minimum()->get() == 1 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // The old elements are replaced, not merged with the new ones.
+            // (At compile time, a leaked old node would also fail this.)
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                tree = {5, 3, 8};
+                return tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // Values the tree already holds are kept once, not doubled.
+            static_assert([] {
+                collections::btree<int> tree{3, 5};
+                tree = {5, 3, 8};
+                return tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // Repeated values in the list are stored once.
+            static_assert([] {
+                collections::btree<int> tree;
+                tree = {2, 1, 2, 3, 1, 3};
+                return tree.size() == 3 &&
+                    to_vector(tree) == std::vector{1, 2, 3};
+            }());
+
+            // Assigning an empty list empties the tree.
+            static_assert([] {
+                collections::btree<int> tree{1, 2, 9};
+                tree = {};
+                return tree.empty() &&
+                    tree.size() == 0 &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value();
+            }());
+
+            // The tree can be assigned to again and again.
+            static_assert([] {
+                collections::btree<int> tree;
+                tree = {1, 2, 3};
+                tree = {4};
+                tree = {7, 6, 5};
+                return to_vector(tree) == std::vector{5, 6, 7};
+            }());
+
+            // The tree keeps its comparator, and it decides the order.
+            static_assert([] {
+                collections::btree<int, id_compare> tree({1, 2}, id_compare{42});
+                tree = {5, 3, 8};
+                return tree.comp().id == 42 &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            static_assert([] {
+                collections::btree<int, std::greater<int>> tree(
+                    {1, 2},
+                    std::greater<int>()
+                );
+                tree = {5, 3, 8, 1, 4};
+                return to_vector(tree) == std::vector{8, 5, 4, 3, 1} &&
+                    tree.minimum()->get() == 8 &&
+                    tree.maximum()->get() == 1;
+            }());
+
+            // The tree keeps its allocator, and it's the one that builds the
+            // new nodes.
+            static_assert([] {
+                collections::btree<int, std::less<int>, id_allocator<int>> tree(
+                    {1, 2},
+                    id_allocator<int>(7)
+                );
+                tree = {5, 3, 8};
+                return tree.get_allocator() == id_allocator<int>(7) &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            static_assert([] {
+                collections::btree<
+                    int,
+                    std::less<int>,
+                    propagating_allocator<int>
+                > tree({1, 2}, propagating_allocator<int>(7));
+                tree = {5, 3, 8};
+                return tree.get_allocator() == propagating_allocator<int>(7) &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // Strings are copied out of the list.
+            collections::btree<std::string> tree{"kiwi"};
+            tree = {"pear", "apple", "fig"};
+
+            EXPECT_EQ(
+                to_vector(tree),
+                (std::vector<std::string>{"apple", "fig", "pear"})
+            );
+
+            EXPECT_EQ(tree.size(), 3);
+        }
         
         // ── Methods Tests ───────────────────────────────────────────────────
 
