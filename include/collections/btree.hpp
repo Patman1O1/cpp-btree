@@ -1464,18 +1464,6 @@ namespace collections {
         }
 
         // TODO: Need to implement
-        constexpr auto equal_range(
-            const_reference value
-        ) -> std::pair<iterator, iterator>;
-
-
-        // TODO: Need to implement
-        [[nodiscard]]
-        constexpr auto equal_range(
-            const_reference value
-        ) const -> std::pair<const_iterator, const_iterator>;
-
-        // TODO: Need to implement
         constexpr auto lower_bound(const_reference value) -> iterator;
 
         // TODO: Need to implement
