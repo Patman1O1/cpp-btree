@@ -3815,6 +3815,451 @@ namespace collections::btree_testing {
             EXPECT_EQ(compare_live, 0);
         }
 
+        TEST_F(btree_test, methods__emplace_hint) {
+            // Compares pairs by their first member only, so two pairs can be
+            // "the same" to the tree while still being told apart.
+            struct by_first {
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const std::pair<int, int>& lhs,
+                    const std::pair<int, int>& rhs
+                ) const noexcept -> bool { return lhs.first < rhs.first; }
+            };
+
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // It returns only the position of the element, unlike
+            // emplace(). It can throw, since it allocates.
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<collections::btree<int>&>().emplace_hint(
+                            std::declval<
+                                collections::btree<int>::const_iterator
+                            >(),
+                            1
+                        )
+                    ),
+                    collections::btree<int>::iterator
+                >
+            );
+
+            static_assert(
+                !noexcept(
+                    std::declval<collections::btree<int>&>().emplace_hint(
+                        std::declval<
+                            collections::btree<int>::const_iterator
+                        >(),
+                        1
+                    )
+                )
+            );
+
+            // An empty tree takes the value with an end() hint.
+            static_assert([] {
+                collections::btree<int> tree;
+                const auto position = tree.emplace_hint(tree.cend(), 5);
+                return position == tree.begin() &&
+                    *position == 5 &&
+                    tree.size() == 1 &&
+                    tree.minimum()->get() == 5 &&
+                    tree.maximum()->get() == 5;
+            }());
+
+            // A value that belongs right before the hint is inserted there.
+            // 4 goes before 5, which has no left child; 6 goes before 8,
+            // which has a left child (5), so 6 hangs off 5 instead.
+            static_assert([] {
+                collections::btree<int> tree{5, 8, 3};
+                const auto four =
+                    tree.emplace_hint(std::next(tree.cbegin()), 4);
+                const auto six =
+                    tree.emplace_hint(std::next(tree.cbegin(), 3), 6);
+                return *four == 4 &&
+                    *std::prev(four) == 3 &&
+                    *std::next(four) == 5 &&
+                    *six == 6 &&
+                    *std::prev(six) == 5 &&
+                    *std::next(six) == 8 &&
+                    to_vector(tree) == std::vector{3, 4, 5, 6, 8};
+            }());
+
+            // A value that belongs right after the hint is inserted there.
+            // 4 goes after 3, which has no right child; 6 goes after 5,
+            // which has a right child (8), so 6 hangs off 8 instead.
+            static_assert([] {
+                collections::btree<int> tree{3, 5, 8};
+                const auto four = tree.emplace_hint(tree.cbegin(), 4);
+                const auto six =
+                    tree.emplace_hint(std::next(tree.cbegin(), 2), 6);
+                return *four == 4 &&
+                    *std::prev(four) == 3 &&
+                    *std::next(four) == 5 &&
+                    *six == 6 &&
+                    *std::prev(six) == 5 &&
+                    *std::next(six) == 8 &&
+                    to_vector(tree) == std::vector{3, 4, 5, 6, 8};
+            }());
+
+            // New minimums and maximums are tracked when the hint is right.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                const auto low = tree.emplace_hint(tree.cbegin(), 3);
+                const bool new_min = low == tree.begin() &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 5;
+                const auto high = tree.emplace_hint(tree.cend(), 8);
+                return new_min &&
+                    high == std::prev(tree.end()) &&
+                    tree.minimum()->get() == 3 &&
+                    tree.maximum()->get() == 8;
+            }());
+
+            // A value the tree already holds isn't inserted again, whether
+            // it's at the hint, next to it, or somewhere else. The iterator
+            // points at the element that was already there. (At compile
+            // time, a leaked node for the rejected value would also fail
+            // this.)
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto five = std::next(tree.cbegin());
+                const int* const existing = &*five;
+                const auto at_hint = tree.emplace_hint(five, 5);
+                const auto next_to_hint =
+                    tree.emplace_hint(std::next(five), 5);
+                const auto far_away = tree.emplace_hint(tree.cend(), 3);
+                return &*at_hint == existing &&
+                    &*next_to_hint == existing &&
+                    *far_away == 3 &&
+                    far_away == tree.begin() &&
+                    tree.size() == 3 &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // The element already there is kept, not replaced.
+            static_assert([] {
+                collections::btree<std::pair<int, int>, by_first> tree;
+                static_cast<void>(tree.emplace(1, 10));
+                const auto position = tree.emplace_hint(tree.cbegin(), 1, 20);
+                return position == tree.begin() &&
+                    position->second == 10 &&
+                    tree.size() == 1;
+            }());
+
+            // A wrong hint still puts the value in the right place. Every
+            // value from 5 to 55 is tried with every hint in the tree.
+            static_assert([] {
+                for (int value = 5; value <= 55; value += 5) {
+                    for (std::size_t hint = 0; hint <= 5; ++hint) {
+                        collections::btree<int> tree{30, 10, 50, 20, 40};
+                        const auto position = tree.emplace_hint(
+                            std::next(tree.cbegin(), hint),
+                            value
+                        );
+
+                        std::vector<int> expected;
+                        for (int i = 5; i <= 55; i += 5) {
+                            if (i % 10 == 0 || i == value) {
+                                expected.push_back(i);
+                            }
+                        }
+
+                        if (*position != value ||
+                            to_vector(tree) != expected ||
+                            tree.size() != expected.size() ||
+                            tree.minimum()->get() != expected.front() ||
+                            tree.maximum()->get() != expected.back()) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // Values given in order with an end() hint each land at the end.
+            static_assert([] {
+                collections::btree<int> tree;
+                std::vector<int> expected;
+                for (int i = 0; i < 100; ++i) {
+                    const auto position = tree.emplace_hint(tree.cend(), i);
+                    if (position != std::prev(tree.end()) || *position != i) {
+                        return false;
+                    }
+                    expected.push_back(i);
+                }
+                return tree.size() == 100 &&
+                    to_vector(tree) == expected &&
+                    tree.maximum()->get() == 99;
+            }());
+
+            // Values given in reverse order with a begin() hint each land at
+            // the start.
+            static_assert([] {
+                collections::btree<int> tree;
+                std::vector<int> expected;
+                for (int i = 99; i >= 0; --i) {
+                    const auto position = tree.emplace_hint(tree.cbegin(), i);
+                    if (position != tree.begin() || *position != i) {
+                        return false;
+                    }
+                }
+                for (int i = 0; i < 100; ++i) {
+                    expected.push_back(i);
+                }
+                return tree.size() == 100 &&
+                    to_vector(tree) == expected &&
+                    tree.minimum()->get() == 0;
+            }());
+
+            // A correct hint means the tree doesn't search from the root, so
+            // each insert takes a few comparisons however big the tree is.
+            // Searching from the root of this lopsided tree would take
+            // thousands.
+            static_assert([] {
+                int count = 0;
+                auto tree = collections::btree<int, counting_compare>(
+                    counting_compare{&count}
+                );
+
+                // Even numbers, in order, at the end.
+                for (int i = 0; i < 200; i += 2) {
+                    static_cast<void>(tree.emplace_hint(tree.cend(), i));
+                }
+                const bool cheap_at_end = count <= 2 * 100;
+
+                // Odd numbers, each right before the next even number.
+                count = 0;
+                for (
+                    auto it = std::next(tree.cbegin());
+                    it != tree.cend();
+                    ++it
+                ) {
+                    static_cast<void>(tree.emplace_hint(it, *it - 1));
+                }
+                const bool cheap_before = count <= 3 * 99;
+
+                // One more odd number, right after the last even number.
+                count = 0;
+                static_cast<void>(
+                    tree.emplace_hint(std::prev(tree.cend()), 199)
+                );
+                const bool cheap_after = count <= 3;
+
+                // A value equivalent to the hint is found right there.
+                count = 0;
+                const auto hundred = std::next(tree.cbegin(), 100);
+                const auto same = tree.emplace_hint(hundred, 100);
+                const bool cheap_same = count <= 2 && &*same == &*hundred;
+
+                std::vector<int> expected;
+                for (int i = 0; i < 200; ++i) {
+                    expected.push_back(i);
+                }
+                return cheap_at_end &&
+                    cheap_before &&
+                    cheap_after &&
+                    cheap_same &&
+                    to_vector(tree) == expected;
+            }());
+
+            // The tree's comparator decides the order, what "before" and
+            // "after" the hint mean, and what counts as the same value.
+            static_assert([] {
+                auto tree = collections::btree<int, std::greater<int>>(
+                    std::greater<int>()
+                );
+                static_cast<void>(tree.emplace_hint(tree.cend(), 8));
+                static_cast<void>(tree.emplace_hint(tree.cend(), 3));
+                const auto five =
+                    tree.emplace_hint(std::next(tree.cbegin()), 5);
+                const auto again = tree.emplace_hint(tree.cbegin(), 3);
+                return *five == 5 &&
+                    *again == 3 &&
+                    again == std::prev(tree.end()) &&
+                    to_vector(tree) == std::vector{8, 5, 3};
+            }());
+
+            // A mutable iterator works as the hint too.
+            static_assert([] {
+                collections::btree<int> tree{1, 3};
+                const auto position = tree.emplace_hint(
+                    std::next(tree.begin()),
+                    2
+                );
+                return *position == 2 &&
+                    to_vector(tree) == std::vector{1, 2, 3};
+            }());
+
+            // The element is built in place from the arguments...
+            static_assert([] {
+                collections::btree<std::pair<int, int>> tree;
+                const auto position = tree.emplace_hint(tree.cend(), 1, 2);
+                return position->first == 1 && position->second == 2;
+            }());
+
+            static_assert([] {
+                collections::btree<std::string> tree;
+                const auto position = tree.emplace_hint(tree.cend(), 3, 'x');
+                return *position == "xxx";
+            }());
+
+            // ...or default-constructed when there aren't any.
+            static_assert([] {
+                collections::btree<int> tree;
+                const auto position = tree.emplace_hint(tree.cend());
+                return *position == 0 && tree.size() == 1;
+            }());
+
+            // Every node comes from the tree's allocator, and a rejected
+            // value's node is given back.
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >(counting_allocator<int>(&live));
+                    static_cast<void>(tree.emplace_hint(tree.cend(), 3));
+                    static_cast<void>(tree.emplace_hint(tree.cend(), 5));
+                    const bool two = live == 2;
+                    static_cast<void>(tree.emplace_hint(tree.cbegin(), 5));
+                    static_cast<void>(tree.emplace_hint(tree.cend(), 3));
+                    if (!two || live != 2) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Lvalues are copied, rvalues are moved.
+            std::string word = "pear";
+            collections::btree<std::string> words;
+            static_cast<void>(words.emplace_hint(words.cend(), word));
+
+            EXPECT_EQ(word, "pear");
+            EXPECT_EQ(
+                to_vector(words),
+                (std::vector<std::string>{"pear"})
+            );
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            auto pointer = std::make_unique<int>(7);
+            int* const address = pointer.get();
+            const auto position =
+                pointers.emplace_hint(pointers.cend(), std::move(pointer));
+
+            EXPECT_EQ(pointer, nullptr);
+            EXPECT_EQ(position->get(), address);
+
+            // If the element's constructor throws, the tree is left as it
+            // was and the node's memory is given back.
+            struct picky {
+                int value;
+
+                explicit picky(const int value) : value(value) {
+                    if (value < 0) {
+                        throw std::invalid_argument("negative");
+                    }
+                }
+
+                [[nodiscard]]
+                auto operator<(const picky& other) const noexcept -> bool {
+                    return this->value < other.value;
+                }
+            };
+
+            int picky_live = 0;
+            {
+                auto tree = collections::btree<
+                    picky,
+                    std::less<picky>,
+                    counting_allocator<picky>
+                >(counting_allocator<picky>(&picky_live));
+                static_cast<void>(tree.emplace_hint(tree.cend(), 1));
+                static_cast<void>(tree.emplace_hint(tree.cend(), 2));
+
+                EXPECT_THROW(
+                    static_cast<void>(tree.emplace_hint(tree.cbegin(), -1)),
+                    std::invalid_argument
+                );
+                EXPECT_EQ(tree.size(), 2);
+                EXPECT_EQ(picky_live, 2);
+                EXPECT_EQ(tree.minimum()->get().value, 1);
+                EXPECT_EQ(tree.maximum()->get().value, 2);
+            }
+            EXPECT_EQ(picky_live, 0);
+
+            // If the comparator throws, the tree is left as it was and the
+            // new node is destroyed, with a good hint or a bad one.
+            struct throwing_compare {
+                const bool* armed;
+
+                [[nodiscard]]
+                auto operator()(const int lhs, const int rhs) const -> bool {
+                    if (*this->armed) {
+                        throw std::runtime_error("compare");
+                    }
+                    return lhs < rhs;
+                }
+            };
+
+            bool armed = false;
+            int compare_live = 0;
+            {
+                collections::btree<
+                    int,
+                    throwing_compare,
+                    counting_allocator<int>
+                > tree(
+                    throwing_compare{&armed},
+                    counting_allocator<int>(&compare_live)
+                );
+                static_cast<void>(tree.emplace(5));
+                static_cast<void>(tree.emplace(3));
+                static_cast<void>(tree.emplace(8));
+
+                armed = true;
+                EXPECT_THROW(
+                    static_cast<void>(
+                        tree.emplace_hint(std::next(tree.cbegin()), 4)
+                    ),
+                    std::runtime_error
+                );
+                EXPECT_THROW(
+                    static_cast<void>(tree.emplace_hint(tree.cend(), 4)),
+                    std::runtime_error
+                );
+                armed = false;
+
+                EXPECT_EQ(compare_live, 3);
+                EXPECT_EQ(tree.size(), 3);
+                EXPECT_EQ(to_vector(tree), (std::vector<int>{3, 5, 8}));
+                EXPECT_EQ(tree.minimum()->get(), 3);
+                EXPECT_EQ(tree.maximum()->get(), 8);
+
+                // The tree still works afterwards.
+                EXPECT_EQ(
+                    *tree.emplace_hint(std::next(tree.cbegin()), 4),
+                    4
+                );
+                EXPECT_EQ(to_vector(tree), (std::vector<int>{3, 4, 5, 8}));
+            }
+            EXPECT_EQ(compare_live, 0);
+        }
+
     } // namespace btree
 
     // ── iterator Tests ──────────────────────────────────────────────────────
@@ -3933,7 +4378,7 @@ namespace collections::btree_testing {
             );
 
             SUCCEED();
-        } 
+        }
 
 
         // ── Method Tests ────────────────────────────────────────────────────
@@ -4106,7 +4551,7 @@ namespace collections::btree_testing {
             );
 
             SUCCEED();
-        } 
+        }
 
         // ── Method Tests ────────────────────────────────────────────────────
     } // namespace const_iterator
@@ -4118,7 +4563,7 @@ namespace collections::btree_testing {
         // ── Destructor Tests ────────────────────────────────────────────────
 
         // ── Operator Tests ──────────────────────────────────────────────────
-        
+
         // ── Method Tests ────────────────────────────────────────────────────
     } // namespace node_type
 } // namespace collections::btree_testing
