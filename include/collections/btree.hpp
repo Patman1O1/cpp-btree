@@ -1390,7 +1390,6 @@ namespace collections {
             }
         }
 
-        // TODO: Need to test
         constexpr auto extract(const_iterator position) -> node_type {
             return node_type(this->extract_node(position.node), this->alloc);
         }
