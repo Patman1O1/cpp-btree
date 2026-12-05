@@ -7501,6 +7501,223 @@ namespace collections::btree_testing {
             );
         }
 
+        TEST_F(btree_test, methods__clear) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Counts how many times it's destroyed.
+            struct destroy_counter {
+                int value;
+
+                int* destroyed;
+
+                constexpr destroy_counter(
+                    const int value,
+                    int* const destroyed
+                ) noexcept : value(value), destroyed(destroyed) {}
+
+                constexpr destroy_counter(
+                    const destroy_counter&
+                ) noexcept = default;
+
+                constexpr ~destroy_counter() noexcept { ++*this->destroyed; }
+
+                [[nodiscard]]
+                constexpr auto operator<(
+                    const destroy_counter& other
+                ) const noexcept -> bool { return this->value < other.value; }
+            };
+
+            // It returns nothing and never throws.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<collections::btree<int>&>().clear()),
+                    void
+                >
+            );
+
+            static_assert(
+                noexcept(std::declval<collections::btree<int>&>().clear())
+            );
+
+            // It empties the tree in every way that can be asked.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                tree.clear();
+                return tree.empty() &&
+                    tree.size() == 0 &&
+                    tree.begin() == tree.end() &&
+                    tree.rbegin() == tree.rend() &&
+                    !tree.minimum().has_value() &&
+                    !tree.maximum().has_value() &&
+                    to_vector(tree) == std::vector<int>{};
+            }());
+
+            // It empties every shape of tree. (At compile time, a node left
+            // behind would also fail this.)
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    tree.clear();
+                    if (!tree.empty() || tree.begin() != tree.end()) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // Clearing an empty tree, or clearing twice, is fine.
+            static_assert([] {
+                collections::btree<int> tree;
+                tree.clear();
+                const bool empty_once = tree.empty();
+                static_cast<void>(tree.insert(1));
+                tree.clear();
+                tree.clear();
+                return empty_once && tree.empty();
+            }());
+
+            // Every node is given back straight away, not when the tree is
+            // destroyed.
+            static_assert([] {
+                int live = 0;
+                {
+                    auto tree = collections::btree<
+                        int,
+                        std::less<int>,
+                        counting_allocator<int>
+                    >({5, 3, 8, 1, 4, 9, 2}, counting_allocator<int>(&live));
+                    const bool all_made = live == 7;
+                    tree.clear();
+                    if (!all_made || live != 0) {
+                        return false;
+                    }
+                }
+                return live == 0;
+            }());
+
+            // Every element is destroyed exactly once.
+            static_assert([] {
+                int destroyed = 0;
+                {
+                    collections::btree<destroy_counter> tree;
+                    for (const int value : {5, 3, 8, 1, 4}) {
+                        static_cast<void>(tree.emplace(value, &destroyed));
+                    }
+                    destroyed = 0;
+                    tree.clear();
+                    if (destroyed != 5) {
+                        return false;
+                    }
+                }
+                // Nothing is left for the destructor to destroy again.
+                return destroyed == 5;
+            }());
+
+            // It doesn't need to compare anything.
+            static_assert([] {
+                int count = 0;
+                collections::btree<int, counting_compare> tree(
+                    {5, 3, 8, 1, 4},
+                    counting_compare{&count}
+                );
+                count = 0;
+                tree.clear();
+                return count == 0 && tree.empty();
+            }());
+
+            // The tree keeps its comparator and allocator, and works as
+            // before afterwards.
+            static_assert([] {
+                collections::btree<int, id_compare, id_allocator<int>> tree(
+                    {5, 3, 8},
+                    id_compare{42},
+                    id_allocator<int>(7)
+                );
+                tree.clear();
+                const bool kept = tree.comp().id == 42 &&
+                    tree.get_allocator() == id_allocator<int>(7);
+                static_cast<void>(tree.insert(5));
+                static_cast<void>(tree.insert(2));
+                static_cast<void>(tree.insert(9));
+                return kept &&
+                    to_vector(tree) == std::vector{2, 5, 9} &&
+                    tree.minimum()->get() == 2 &&
+                    tree.maximum()->get() == 9 &&
+                    *std::prev(tree.end()) == 9;
+            }());
+
+            // An end iterator taken before clearing is still the end, and
+            // steps back to whatever is largest once the tree is refilled.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const auto end = tree.end();
+                tree.clear();
+                const bool still_end = end == tree.end();
+                static_cast<void>(tree.insert(4));
+                return still_end && *std::prev(end) == 4;
+            }());
+
+            // Other trees, even copies, are left alone.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int> copy(tree);
+                tree.clear();
+                return tree.empty() &&
+                    to_vector(copy) == std::vector{3, 5, 8};
+            }());
+
+            // Strings and move-only elements are freed too.
+            collections::btree<std::string> words{"pear", "apple", "fig"};
+            words.clear();
+
+            EXPECT_TRUE(words.empty());
+            EXPECT_EQ(words.begin(), words.end());
+
+            collections::btree<std::unique_ptr<int>> pointers;
+            static_cast<void>(pointers.insert(std::make_unique<int>(1)));
+            static_cast<void>(pointers.insert(std::make_unique<int>(2)));
+            pointers.clear();
+
+            EXPECT_TRUE(pointers.empty());
+
+            // It walks the tree without recursion, so even a tree that's one
+            // long chain a million nodes deep is cleared without running out
+            // of stack, and every node is given back.
+            int live = 0;
+            {
+                auto chain = collections::btree<
+                    int,
+                    std::less<int>,
+                    counting_allocator<int>
+                >(counting_allocator<int>(&live));
+                for (int i = 0; i < 1'000'000; ++i) {
+                    static_cast<void>(chain.emplace_hint(chain.cend(), i));
+                }
+                ASSERT_EQ(live, 1'000'000);
+
+                chain.clear();
+
+                EXPECT_TRUE(chain.empty());
+                EXPECT_EQ(live, 0);
+            }
+            EXPECT_EQ(live, 0);
+        }
+
         TEST_F(btree_test, methods__begin) {
             // A tree gives a mutable kind of iterator, and a `const` tree a
             // read-only one. Neither call can throw.
