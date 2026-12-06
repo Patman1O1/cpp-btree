@@ -9126,6 +9126,388 @@ namespace collections::btree_testing {
             EXPECT_FALSE(fruit.contains("Apple"));
         }
 
+        TEST_F(btree_test, methods__find) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Compares values by their remainder, so values that aren't
+            // equal can still be equivalent.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // Can be ordered but not compared for equality.
+            struct only_less {
+                int value;
+
+                [[nodiscard]]
+                constexpr auto operator<(
+                    const only_less& other
+                ) const noexcept -> bool { return this->value < other.value; }
+            };
+
+            // A tree gives an `iterator`, and a `const` tree a
+            // `const_iterator`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().find(0)),
+                    int_iterator
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().find(0)),
+                    int_const_iterator
+                >
+            );
+
+            // It finds every element of every shape of tree, from a
+            // modifiable tree or a `const` one, and the iterator it gives
+            // walks on from there.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    const collections::btree<int>& view = tree;
+                    auto expected = tree.begin();
+                    for (int value = 1; value <= 7; ++value, ++expected) {
+                        const auto found = tree.find(value);
+                        const auto found_const = view.find(value);
+                        if (found != expected ||
+                            found_const != expected ||
+                            *found != value ||
+                            std::addressof(*found) !=
+                                std::addressof(*expected) ||
+                            std::distance(found, tree.end()) != 8 - value) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // It asks the comparator, so it finds the element a value is
+            // equivalent to, even if they aren't equal.
+            static_assert([] {
+                const collections::btree<int, remainder_compare> tree(
+                    {11, 22},
+                    remainder_compare{10}
+                );
+                return *tree.find(1) == 11 &&
+                    *tree.find(31) == 11 &&
+                    *tree.find(2) == 22 &&
+                    tree.find(22) == std::next(tree.begin());
+            }());
+
+            // It works with whatever order the comparator gives, and with
+            // elements that have no `operator==`.
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> tree{
+                    5,
+                    3,
+                    8
+                };
+                return tree.find(8) == tree.begin() &&
+                    tree.find(3) == std::prev(tree.end());
+            }());
+
+            static_assert([] {
+                const collections::btree<only_less> tree{{5}, {3}, {8}};
+                return tree.find({5})->value == 5 &&
+                    tree.find({8}) == std::prev(tree.end());
+            }());
+
+            // It follows one path down the tree instead of visiting every
+            // element: in a balanced tree of seven, no lookup takes more
+            // than two comparisons at each of the three levels.
+            static_assert([] {
+                int count = 0;
+                const collections::btree<int, counting_compare> tree(
+                    std::begin(shapes[2]),
+                    std::end(shapes[2]),
+                    counting_compare{&count}
+                );
+                for (int value = 1; value <= 7; ++value) {
+                    count = 0;
+                    if (*tree.find(value) != value ||
+                        count == 0 ||
+                        count > 6) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // The iterator can be used to change the tree.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8, 1, 4};
+                static_cast<void>(tree.erase(tree.find(3)));
+                auto handle = tree.extract(tree.find(8));
+                return to_vector(tree) == std::vector{1, 4, 5} &&
+                    *handle == 8 &&
+                    tree.maximum()->get() == 5;
+            }());
+
+            // It leaves the tree as it was.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const int* const smallest = std::addressof(*tree.begin());
+                for (const int value : {3, 5, 8}) {
+                    static_cast<void>(tree.find(value));
+                }
+                return to_vector(tree) == std::vector{3, 5, 8} &&
+                    tree.size() == 3 &&
+                    std::addressof(*tree.begin()) == smallest;
+            }());
+
+            // An empty tree throws `std::out_of_range`, from a modifiable
+            // tree or a `const` one.
+            collections::btree<int> empty;
+            const collections::btree<int>& empty_view = empty;
+
+            EXPECT_THROW(static_cast<void>(empty.find(0)), std::out_of_range);
+            EXPECT_THROW(
+                static_cast<void>(empty_view.find(0)),
+                std::out_of_range
+            );
+
+            // A value that isn't there throws `std::invalid_argument`, and
+            // the tree is left as it was.
+            collections::btree<int> tree{5, 3, 8};
+            const collections::btree<int>& view = tree;
+
+            for (const int value : {0, 4, 9}) {
+                EXPECT_THROW(
+                    static_cast<void>(tree.find(value)),
+                    std::invalid_argument
+                );
+                EXPECT_THROW(
+                    static_cast<void>(view.find(value)),
+                    std::invalid_argument
+                );
+            }
+            EXPECT_EQ(to_vector(tree), (std::vector{3, 5, 8}));
+
+            // A value equivalent to nothing throws too, even if it would be
+            // equal to an element under `operator==`.
+            const collections::btree<int, remainder_compare> remainders(
+                {11, 22},
+                remainder_compare{10}
+            );
+
+            EXPECT_THROW(
+                static_cast<void>(remainders.find(3)),
+                std::invalid_argument
+            );
+
+            // Strings are found by value.
+            collections::btree<std::string> fruit{"pear", "apple", "fig"};
+
+            EXPECT_EQ(*fruit.find("fig"), "fig");
+            EXPECT_EQ(fruit.find("apple"), fruit.begin());
+            EXPECT_THROW(
+                static_cast<void>(fruit.find("grape")),
+                std::invalid_argument
+            );
+        }
+
+        TEST_F(btree_test, methods__try_find) {
+            // Counts how many times the tree compares two values.
+            struct counting_compare {
+                int* count;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    ++*this->count;
+                    return lhs < rhs;
+                }
+            };
+
+            // Compares values by their remainder, so values that aren't
+            // equal can still be equivalent.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // A tree gives an optional `iterator`, and a `const` tree an
+            // optional `const_iterator`.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<int_tree&>().try_find(0)),
+                    std::optional<int_iterator>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().try_find(0)),
+                    std::optional<int_const_iterator>
+                >
+            );
+
+            // It never throws.
+            static_assert(noexcept(std::declval<int_tree&>().try_find(0)));
+
+            static_assert(
+                noexcept(std::declval<const int_tree&>().try_find(0))
+            );
+
+            // It finds every element of every shape of tree, and nothing
+            // smaller, larger, or in between, from a modifiable tree or a
+            // `const` one.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    collections::btree<int> tree;
+                    for (const int value : order) {
+                        static_cast<void>(tree.insert(value * 2));
+                    }
+                    const collections::btree<int>& view = tree;
+                    for (int value = -1; value <= 15; ++value) {
+                        const bool expected =
+                            value >= 2 && value <= 14 && value % 2 == 0;
+                        const auto found = tree.try_find(value);
+                        const auto found_const = view.try_find(value);
+                        if (found.has_value() != expected ||
+                            found_const.has_value() != expected) {
+                            return false;
+                        }
+                        if (expected &&
+                            (**found != value ||
+                                std::addressof(**found_const) !=
+                                    std::addressof(**found))) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }());
+
+            // What it finds is an iterator to the element itself, which
+            // walks on from there.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                const auto found = tree.try_find(5);
+                return found.has_value() &&
+                    *found == std::next(tree.begin(), 4) &&
+                    std::addressof(**found) ==
+                        std::addressof(*std::next(tree.begin(), 4)) &&
+                    std::vector<int>(*found, tree.end()) ==
+                        std::vector{5, 6, 7};
+            }());
+
+            // An empty tree has nothing to find, even at compile time.
+            static_assert([] {
+                collections::btree<int> tree;
+                const collections::btree<int>& view = tree;
+                return !tree.try_find(0).has_value() &&
+                    !view.try_find(0).has_value();
+            }());
+
+            // It asks the comparator, so it finds the element a value is
+            // equivalent to, even if they aren't equal.
+            static_assert([] {
+                const collections::btree<int, remainder_compare> tree(
+                    {11, 22},
+                    remainder_compare{10}
+                );
+                return **tree.try_find(1) == 11 &&
+                    **tree.try_find(32) == 22 &&
+                    !tree.try_find(3).has_value() &&
+                    !tree.try_find(10).has_value();
+            }());
+
+            // It works with whatever order the comparator gives.
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> tree{
+                    5,
+                    3,
+                    8
+                };
+                return *tree.try_find(8) == tree.begin() &&
+                    !tree.try_find(4).has_value();
+            }());
+
+            // It follows one path down the tree instead of visiting every
+            // element, whether or not the value is there.
+            static_assert([] {
+                int count = 0;
+                const collections::btree<int, counting_compare> tree(
+                    std::begin(shapes[2]),
+                    std::end(shapes[2]),
+                    counting_compare{&count}
+                );
+                for (int value = 0; value <= 8; ++value) {
+                    count = 0;
+                    const bool found = tree.try_find(value).has_value();
+                    if (found != (value >= 1 && value <= 7) ||
+                        count == 0 ||
+                        count > 6) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // It keeps up as elements come and go, and what it finds can be
+            // used to change the tree.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const bool before = tree.try_find(4).has_value();
+                static_cast<void>(tree.insert(4));
+                const auto four = tree.try_find(4);
+                static_cast<void>(tree.erase(*four));
+                return !before &&
+                    four.has_value() &&
+                    !tree.try_find(4).has_value() &&
+                    to_vector(tree) == std::vector{3, 5, 8};
+            }());
+
+            // Strings are found by value.
+            const collections::btree<std::string> fruit{
+                "pear",
+                "apple",
+                "fig"
+            };
+
+            ASSERT_TRUE(fruit.try_find("fig").has_value());
+            EXPECT_EQ(**fruit.try_find("fig"), "fig");
+            EXPECT_FALSE(fruit.try_find("grape").has_value());
+            EXPECT_FALSE(fruit.try_find("Fig").has_value());
+        }
+
         TEST_F(btree_test, methods__begin) {
             // A tree gives a mutable kind of iterator, and a `const` tree a
             // read-only one. Neither call can throw.
