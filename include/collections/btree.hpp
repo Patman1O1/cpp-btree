@@ -1574,11 +1574,9 @@ namespace collections {
             return const_iterator(this->upper_bound_node(value), this);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto comp() const -> compare_type { return this->cmp; }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto minimum() const noexcept -> std::optional<
             std::reference_wrapper<const value_type>
@@ -1589,7 +1587,6 @@ namespace collections {
             return std::cref(this->min->value);
         }
 
-        // TODO: Need to test
         [[nodiscard]]
         constexpr auto maximum() const noexcept -> std::optional<
             std::reference_wrapper<const value_type>
