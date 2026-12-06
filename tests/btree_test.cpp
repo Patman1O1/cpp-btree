@@ -9805,6 +9805,469 @@ namespace collections::btree_testing {
             EXPECT_EQ(fruit.upper_bound("pear"), fruit.end());
         }
 
+        TEST_F(btree_test, methods__comp) {
+            // Compares values by their remainder, so a test can tell which
+            // comparator a tree holds by how it orders values.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // It gives a copy of the comparator, and works on a `const`
+            // tree.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().comp()),
+                    std::less<int>
+                >
+            );
+
+            static_assert(
+                std::is_same_v<
+                    decltype(
+                        std::declval<
+                            const collections::btree<int, id_compare>&
+                        >().comp()
+                    ),
+                    id_compare
+                >
+            );
+
+            // A tree made without one holds a default-made comparator.
+            static_assert([] {
+                const collections::btree<int, id_compare> empty;
+                const collections::btree<int, id_compare> filled{5, 3, 8};
+                return empty.comp() == id_compare() &&
+                    filled.comp() == id_compare();
+            }());
+
+            // Every constructor that takes a comparator keeps it.
+            static_assert([] {
+                using tree_type =
+                    collections::btree<int, id_compare, id_allocator<int>>;
+                const std::vector<int> values{5, 3, 8};
+                const tree_type plain(id_compare{1});
+                const tree_type with_allocator(
+                    id_compare{2},
+                    id_allocator<int>(7)
+                );
+                const tree_type from_iterators(
+                    values.begin(),
+                    values.end(),
+                    id_compare{3}
+                );
+                const tree_type from_list({5, 3, 8}, id_compare{4});
+                const tree_type from_range(
+                    std::from_range,
+                    values,
+                    id_compare{5}
+                );
+                return plain.comp().id == 1 &&
+                    with_allocator.comp().id == 2 &&
+                    from_iterators.comp().id == 3 &&
+                    from_list.comp().id == 4 &&
+                    from_range.comp().id == 5;
+            }());
+
+            // Copies, moves, assignments and swaps carry the comparator
+            // along with the elements.
+            static_assert([] {
+                using tree_type = collections::btree<int, id_compare>;
+                tree_type original({5, 3}, id_compare{1});
+                const tree_type copy(original);
+                tree_type assigned({9}, id_compare{2});
+                assigned = original;
+                tree_type moved_from({7}, id_compare{3});
+                const tree_type moved(std::move(moved_from));
+                tree_type move_assigned({9}, id_compare{4});
+                move_assigned = tree_type({1}, id_compare{5});
+                tree_type left({1}, id_compare{6});
+                tree_type right({2}, id_compare{7});
+                left.swap(right);
+                return copy.comp().id == 1 &&
+                    assigned.comp().id == 1 &&
+                    moved.comp().id == 3 &&
+                    move_assigned.comp().id == 5 &&
+                    left.comp().id == 7 &&
+                    right.comp().id == 6;
+            }());
+
+            // It stays the same as elements come and go.
+            static_assert([] {
+                collections::btree<int, id_compare> tree(
+                    {5, 3},
+                    id_compare{42}
+                );
+                static_cast<void>(tree.insert(8));
+                static_cast<void>(tree.erase(tree.begin()));
+                auto handle = tree.extract(tree.begin());
+                tree.clear();
+                return tree.comp().id == 42 && *handle == 5;
+            }());
+
+            // What it gives is a copy: changing it doesn't change the tree.
+            static_assert([] {
+                const collections::btree<int, id_compare> tree(
+                    {5, 3},
+                    id_compare{42}
+                );
+                id_compare copy = tree.comp();
+                copy.id = 7;
+                return tree.comp().id == 42;
+            }());
+
+            // It orders values the same way the tree does, so the elements
+            // come out sorted by it.
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> tree{
+                    5,
+                    3,
+                    8
+                };
+                const auto compare = tree.comp();
+                const std::vector<int> sorted = to_vector(tree);
+                return compare(8, 5) &&
+                    !compare(5, 8) &&
+                    std::is_sorted(sorted.begin(), sorted.end(), compare);
+            }());
+
+            static_assert([] {
+                const collections::btree<int, remainder_compare> tree(
+                    {11, 22, 35},
+                    remainder_compare{10}
+                );
+                const auto compare = tree.comp();
+                const std::vector<int> sorted = to_vector(tree);
+                return compare.divisor == 10 &&
+                    !compare(1, 11) &&
+                    !compare(11, 1) &&
+                    std::is_sorted(sorted.begin(), sorted.end(), compare);
+            }());
+
+            // It works the same way for a tree of strings.
+            const collections::btree<std::string, std::greater<>> fruit{
+                "pear",
+                "apple",
+                "fig"
+            };
+            const auto compare = fruit.comp();
+            const std::vector<std::string> sorted = to_vector(fruit);
+
+            EXPECT_TRUE(compare(std::string("pear"), std::string("fig")));
+            EXPECT_FALSE(compare(std::string("apple"), std::string("fig")));
+            EXPECT_TRUE(std::is_sorted(sorted.begin(), sorted.end(), compare));
+        }
+
+        TEST_F(btree_test, methods__minimum) {
+            // Compares values by their remainder, so the smallest element
+            // isn't the smallest number.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // It gives an optional read-only reference, works on a `const`
+            // tree, and can't throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().minimum()),
+                    std::optional<std::reference_wrapper<const int>>
+                >
+            );
+
+            static_assert(noexcept(std::declval<const int_tree&>().minimum()));
+
+            // An empty tree has no smallest element.
+            static_assert([] {
+                const collections::btree<int> tree;
+                return !tree.minimum().has_value();
+            }());
+
+            // In every shape of tree it refers to the first element itself.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    const collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    const auto smallest = tree.minimum();
+                    if (!smallest.has_value() ||
+                        smallest->get() != 1 ||
+                        std::addressof(smallest->get()) !=
+                            std::addressof(*tree.begin())) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // A tree of one element has it as its smallest.
+            static_assert([] {
+                const collections::btree<int> tree{4};
+                return tree.minimum()->get() == 4 &&
+                    std::addressof(tree.minimum()->get()) ==
+                        std::addressof(*tree.begin());
+            }());
+
+            // It keeps up as elements are added, whichever way they are
+            // added.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                static_cast<void>(tree.insert(8));
+                const bool larger = tree.minimum()->get() == 5;
+                static_cast<void>(tree.insert(3));
+                const bool smaller = tree.minimum()->get() == 3;
+                static_cast<void>(tree.insert(3));
+                const bool repeated = tree.minimum()->get() == 3;
+                static_cast<void>(tree.emplace_hint(tree.cbegin(), 2));
+                const bool hinted = tree.minimum()->get() == 2;
+                collections::btree<int> other{1};
+                static_cast<void>(tree.insert(other.extract(other.cbegin())));
+                const bool handle = tree.minimum()->get() == 1;
+                collections::btree<int> merged{0, 9};
+                tree.merge(merged);
+                return larger &&
+                    smaller &&
+                    repeated &&
+                    hinted &&
+                    handle &&
+                    tree.minimum()->get() == 0 &&
+                    std::addressof(tree.minimum()->get()) ==
+                        std::addressof(*tree.begin());
+            }());
+
+            // It keeps up as elements are taken away, all the way down to
+            // an empty tree.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                for (int expected = 1; expected <= 7; ++expected) {
+                    if (tree.minimum()->get() != expected) {
+                        return false;
+                    }
+                    static_cast<void>(tree.erase(tree.begin()));
+                }
+                return !tree.minimum().has_value();
+            }());
+
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6};
+                static_cast<void>(tree.erase(std::prev(tree.end())));
+                const bool largest_gone = tree.minimum()->get() == 2;
+                auto handle = tree.extract(tree.begin());
+                const bool extracted = tree.minimum()->get() == 4;
+                tree.clear();
+                return largest_gone &&
+                    extracted &&
+                    *handle == 2 &&
+                    !tree.minimum().has_value();
+            }());
+
+            // Copies, moves and swaps bring their smallest element along.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int> copy(tree);
+                collections::btree<int> other{20, 10};
+                tree.swap(other);
+                const collections::btree<int> moved(std::move(other));
+                return copy.minimum()->get() == 3 &&
+                    tree.minimum()->get() == 10 &&
+                    moved.minimum()->get() == 3 &&
+                    std::addressof(copy.minimum()->get()) ==
+                        std::addressof(*copy.begin());
+            }());
+
+            // "Smallest" means first in the comparator's order.
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> descending{
+                    5,
+                    3,
+                    8
+                };
+                const collections::btree<int, remainder_compare> remainders(
+                    {19, 22, 35},
+                    remainder_compare{10}
+                );
+                return descending.minimum()->get() == 8 &&
+                    remainders.minimum()->get() == 22;
+            }());
+
+            // Strings work the same way.
+            collections::btree<std::string> fruit{"pear", "apple", "fig"};
+
+            ASSERT_TRUE(fruit.minimum().has_value());
+            EXPECT_EQ(fruit.minimum()->get(), "apple");
+
+            fruit.clear();
+
+            EXPECT_FALSE(fruit.minimum().has_value());
+        }
+
+        TEST_F(btree_test, methods__maximum) {
+            // Compares values by their remainder, so the largest element
+            // isn't the largest number.
+            struct remainder_compare {
+                int divisor;
+
+                [[nodiscard]]
+                constexpr auto operator()(
+                    const int lhs,
+                    const int rhs
+                ) const noexcept -> bool {
+                    return lhs % this->divisor < rhs % this->divisor;
+                }
+            };
+
+            // It gives an optional read-only reference, works on a `const`
+            // tree, and can't throw.
+            static_assert(
+                std::is_same_v<
+                    decltype(std::declval<const int_tree&>().maximum()),
+                    std::optional<std::reference_wrapper<const int>>
+                >
+            );
+
+            static_assert(noexcept(std::declval<const int_tree&>().maximum()));
+
+            // An empty tree has no largest element.
+            static_assert([] {
+                const collections::btree<int> tree;
+                return !tree.maximum().has_value();
+            }());
+
+            // In every shape of tree it refers to the last element itself.
+            static_assert([] {
+                for (const auto& order : shapes) {
+                    const collections::btree<int> tree(
+                        std::begin(order),
+                        std::end(order)
+                    );
+                    const auto largest = tree.maximum();
+                    if (!largest.has_value() ||
+                        largest->get() != 7 ||
+                        std::addressof(largest->get()) !=
+                            std::addressof(*tree.rbegin())) {
+                        return false;
+                    }
+                }
+                return true;
+            }());
+
+            // A tree of one element has it as its largest, the same as its
+            // smallest.
+            static_assert([] {
+                const collections::btree<int> tree{4};
+                return tree.maximum()->get() == 4 &&
+                    std::addressof(tree.maximum()->get()) ==
+                        std::addressof(tree.minimum()->get());
+            }());
+
+            // It keeps up as elements are added, whichever way they are
+            // added.
+            static_assert([] {
+                collections::btree<int> tree{5};
+                static_cast<void>(tree.insert(3));
+                const bool smaller = tree.maximum()->get() == 5;
+                static_cast<void>(tree.insert(8));
+                const bool larger = tree.maximum()->get() == 8;
+                static_cast<void>(tree.insert(8));
+                const bool repeated = tree.maximum()->get() == 8;
+                static_cast<void>(tree.emplace_hint(tree.cend(), 9));
+                const bool hinted = tree.maximum()->get() == 9;
+                collections::btree<int> other{10};
+                static_cast<void>(tree.insert(other.extract(other.cbegin())));
+                const bool handle = tree.maximum()->get() == 10;
+                collections::btree<int> merged{0, 11};
+                tree.merge(merged);
+                return smaller &&
+                    larger &&
+                    repeated &&
+                    hinted &&
+                    handle &&
+                    tree.maximum()->get() == 11 &&
+                    std::addressof(tree.maximum()->get()) ==
+                        std::addressof(*tree.rbegin());
+            }());
+
+            // It keeps up as elements are taken away, all the way down to
+            // an empty tree.
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6, 1, 3, 5, 7};
+                for (int expected = 7; expected >= 1; --expected) {
+                    if (tree.maximum()->get() != expected) {
+                        return false;
+                    }
+                    static_cast<void>(tree.erase(std::prev(tree.end())));
+                }
+                return !tree.maximum().has_value();
+            }());
+
+            static_assert([] {
+                collections::btree<int> tree{4, 2, 6};
+                static_cast<void>(tree.erase(tree.begin()));
+                const bool smallest_gone = tree.maximum()->get() == 6;
+                auto handle = tree.extract(std::prev(tree.end()));
+                const bool extracted = tree.maximum()->get() == 4;
+                tree.clear();
+                return smallest_gone &&
+                    extracted &&
+                    *handle == 6 &&
+                    !tree.maximum().has_value();
+            }());
+
+            // Copies, moves and swaps bring their largest element along.
+            static_assert([] {
+                collections::btree<int> tree{5, 3, 8};
+                const collections::btree<int> copy(tree);
+                collections::btree<int> other{20, 10};
+                tree.swap(other);
+                const collections::btree<int> moved(std::move(other));
+                return copy.maximum()->get() == 8 &&
+                    tree.maximum()->get() == 20 &&
+                    moved.maximum()->get() == 8 &&
+                    std::addressof(copy.maximum()->get()) ==
+                        std::addressof(*copy.rbegin());
+            }());
+
+            // "Largest" means last in the comparator's order.
+            static_assert([] {
+                const collections::btree<int, std::greater<int>> descending{
+                    5,
+                    3,
+                    8
+                };
+                const collections::btree<int, remainder_compare> remainders(
+                    {19, 22, 35},
+                    remainder_compare{10}
+                );
+                return descending.maximum()->get() == 3 &&
+                    remainders.maximum()->get() == 19;
+            }());
+
+            // Strings work the same way.
+            collections::btree<std::string> fruit{"pear", "apple", "fig"};
+
+            ASSERT_TRUE(fruit.maximum().has_value());
+            EXPECT_EQ(fruit.maximum()->get(), "pear");
+
+            fruit.clear();
+
+            EXPECT_FALSE(fruit.maximum().has_value());
+        }
+
         TEST_F(btree_test, methods__begin) {
             // A tree gives a mutable kind of iterator, and a `const` tree a
             // read-only one. Neither call can throw.
