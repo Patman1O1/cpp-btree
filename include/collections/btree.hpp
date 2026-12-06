@@ -429,22 +429,15 @@ namespace collections {
             return node;
         }
 
-        // Unlinks and destroys `node`, returning the node that came after
-        // it, or null if it was the last. Other nodes stay where they are,
-        // so iterators to them stay valid.
+
         constexpr auto erase_node(
             struct node* const node
         ) noexcept -> struct node* {
-            // Find the next node first: `extract_node()` relinks the tree,
-            // but never moves or frees any node other than `node`.
             struct node* const next = node->inorder_successor();
             this->destroy_node(this->extract_node(node));
             return next;
         }
 
-        // Returns the node holding a value equivalent to `value`, or null if
-        // there isn't one. Follows the one path down from the root that
-        // `value` would take if it were inserted.
         [[nodiscard]]
         constexpr auto find_node(
             const value_type& value
@@ -456,7 +449,6 @@ namespace collections {
                 } else if (this->cmp(node->value, value)) {
                     node = node->right;
                 } else {
-                    // Neither comes before the other, so they're equivalent.
                     return node;
                 }
             }
