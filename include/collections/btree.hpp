@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -439,6 +440,28 @@ namespace collections {
             struct node* const next = node->inorder_successor();
             this->destroy_node(this->extract_node(node));
             return next;
+        }
+
+        // Returns the node holding a value equivalent to `value`, or null if
+        // there isn't one. Follows the one path down from the root that
+        // `value` would take if it were inserted.
+        [[nodiscard]]
+        constexpr auto find_node(
+            const value_type& value
+        ) const -> struct node* {
+            struct node* node = this->root;
+            while (node != nullptr) {
+                if (this->cmp(value, node->value)) {
+                    node = node->left;
+                } else if (this->cmp(node->value, value)) {
+                    node = node->right;
+                } else {
+                    // Neither comes before the other, so they're equivalent.
+                    return node;
+                }
+            }
+
+            return nullptr;
         }
 
     public:
@@ -1442,6 +1465,56 @@ namespace collections {
         template<typename C2>
         constexpr void merge(btree<value_type, C2, Allocator>&& other) {
             this->merge(other);
+        }
+
+        constexpr auto find(const_reference value) -> iterator {
+            if (this->empty()) [[unlikely]] {
+                throw std::out_of_range("btree is empty");
+            }
+
+            struct node* const node = this->find_node(value);
+            if (node == nullptr) {
+                throw std::invalid_argument("Could not find \"value\"");
+            }
+
+            return iterator(node, this);
+        }
+
+        [[nodiscard]]
+        constexpr auto find(const_reference value) const -> const_iterator {
+            if (this->empty()) [[unlikely]] {
+                throw std::out_of_range("btree is empty");
+            }
+
+            struct node* const node = this->find_node(value);
+            if (node == nullptr) {
+                throw std::invalid_argument("Could not find \"value\"");
+            }
+
+            return const_iterator(node, this);
+        }
+
+        constexpr auto try_find(
+            const_reference value
+        ) noexcept -> std::optional<iterator> {
+            struct node* const node = this->find_node(value);
+            if (node == nullptr) {
+                return std::nullopt;
+            }
+
+            return iterator(node, this);
+        }
+
+        [[nodiscard]]
+        constexpr auto try_find(
+            const_reference value
+        ) const noexcept -> std::optional<const_iterator> {
+            struct node* const node = this->find_node(value);
+            if (node == nullptr) {
+                return std::nullopt;
+            }
+
+            return const_iterator(node, this);
         }
 
         [[nodiscard]]
