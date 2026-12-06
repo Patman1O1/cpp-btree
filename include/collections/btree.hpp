@@ -1459,51 +1459,30 @@ namespace collections {
             this->merge(other);
         }
 
-        constexpr auto find(const_reference value) -> iterator {
+        constexpr auto find(const_reference value) noexcept -> iterator {
             if (this->empty()) [[unlikely]] {
-                throw std::out_of_range("btree is empty");
+                return this->end();
             }
 
             struct node* const node = this->find_node(value);
             if (node == nullptr) {
-                throw std::invalid_argument("Could not find \"value\"");
+                return this->end();
             }
 
             return iterator(node, this);
         }
 
         [[nodiscard]]
-        constexpr auto find(const_reference value) const -> const_iterator {
+        constexpr auto find(
+            const_reference value
+        ) const noexcept -> const_iterator {
             if (this->empty()) [[unlikely]] {
-                throw std::out_of_range("btree is empty");
+                return this->end();
             }
 
             struct node* const node = this->find_node(value);
             if (node == nullptr) {
-                throw std::invalid_argument("Could not find \"value\"");
-            }
-
-            return const_iterator(node, this);
-        }
-
-        constexpr auto try_find(
-            const_reference value
-        ) noexcept -> std::optional<iterator> {
-            struct node* const node = this->find_node(value);
-            if (node == nullptr) {
-                return std::nullopt;
-            }
-
-            return iterator(node, this);
-        }
-
-        [[nodiscard]]
-        constexpr auto try_find(
-            const_reference value
-        ) const noexcept -> std::optional<const_iterator> {
-            struct node* const node = this->find_node(value);
-            if (node == nullptr) {
-                return std::nullopt;
+                return this->end();
             }
 
             return const_iterator(node, this);
