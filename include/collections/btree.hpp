@@ -455,6 +455,50 @@ namespace collections {
             return nullptr;
         }
 
+        // Returns the first node whose value is not less than `value`, or
+        // null if there isn't one. Walks down from the root once: each node
+        // that qualifies is remembered before looking left for an earlier
+        // one, and each node that doesn't sends the search right.
+        [[nodiscard]]
+        constexpr auto lower_bound_node(
+            const value_type& value
+        ) const -> struct node* {
+            struct node* node = this->root;
+            struct node* result = nullptr;
+            while (node != nullptr) {
+                if (!this->cmp(node->value, value)) {
+                    result = node;
+                    node = node->left;
+                } else {
+                    node = node->right;
+                }
+            }
+
+            return result;
+        }
+
+        // Returns the first node whose value is greater than `value`, or
+        // null if there isn't one. Walks down the same way as
+        // `lower_bound_node()`, but a node equivalent to `value` doesn't
+        // qualify.
+        [[nodiscard]]
+        constexpr auto upper_bound_node(
+            const value_type& value
+        ) const -> struct node* {
+            struct node* node = this->root;
+            struct node* result = nullptr;
+            while (node != nullptr) {
+                if (this->cmp(value, node->value)) {
+                    result = node;
+                    node = node->left;
+                } else {
+                    node = node->right;
+                }
+            }
+
+            return result;
+        }
+
     public:
         // ── iterator ────────────────────────────────────────────────────────
         class iterator {
@@ -1506,23 +1550,29 @@ namespace collections {
             return false;
         }
 
-        // TODO: Need to implement
-        constexpr auto lower_bound(const_reference value) -> iterator;
+        [[nodiscard]]
+        constexpr auto lower_bound(const_reference value) -> iterator {
+            return iterator(this->lower_bound_node(value), this);
+        }
 
-        // TODO: Need to implement
         [[nodiscard]]
         constexpr auto lower_bound(
             const_reference value
-        ) const -> const_iterator;
+        ) const -> const_iterator {
+            return const_iterator(this->lower_bound_node(value), this);
+        }
 
-        // TODO: Need to implement
-        constexpr auto upper_bound(const_reference value) -> iterator;
+        [[nodiscard]]
+        constexpr auto upper_bound(const_reference value) -> iterator {
+            return iterator(this->upper_bound_node(value), this);
+        }
 
-        // TODO: Need to implement
         [[nodiscard]]
         constexpr auto upper_bound(
             const_reference value
-        ) const -> const_iterator;
+        ) const -> const_iterator {
+            return const_iterator(this->upper_bound_node(value), this);
+        }
 
         // TODO: Need to test
         [[nodiscard]]
